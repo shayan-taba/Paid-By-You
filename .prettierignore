@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+.next
+supabase/.temp
+src/types/database.ts
+
+# Hand-written docs are not reformatted
+docs/

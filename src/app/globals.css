@@ -1,0 +1,6 @@
+/* MUI styles go in the "mui" layer, before Tailwind utilities, so utilities win. */
+@layer theme, base, mui, components, utilities;
+@import "tailwindcss";
+
+/* Use MUI's dark-mode class for Tailwind's dark: variant, so both agree. */
+@custom-variant dark (&:where(.dark, .dark *));

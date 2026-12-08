@@ -1,0 +1,12 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      next-react: { patterns: ["next", "react", "react-dom", "eslint-config-next", "@next/*"] }
+      mui: { patterns: ["@mui/*", "@emotion/*"] }
+      supabase: { patterns: ["@supabase/*", "supabase"] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }

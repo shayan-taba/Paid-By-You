@@ -1,1 +1,32 @@
-# Paid-By-You
+# Paid For You
+
+What New Zealand MPs spend, and what they say about it. Official expense figures from Parliamentary Service releases, with voluntary answers from MPs' offices shown beside them.
+
+- Why and for whom: [charter](docs/)
+- Decisions and their reasons: [decision log](docs/)
+- Run it locally: [docs/setup.md](docs/setup.md)
+
+## Common commands
+
+| Command                                           | What it does                                |
+| ------------------------------------------------- | ------------------------------------------- |
+| `pnpm dev`                                        | Run the app at http://localhost:3000        |
+| `pnpm db:start` / `pnpm db:stop`                  | Start or stop local Supabase (needs Docker) |
+| `pnpm db:reset`                                   | Re-apply migrations and seed data           |
+| `pnpm db:test`                                    | Database tests (access rules, immutability) |
+| `pnpm db:types`                                   | Regenerate database types                   |
+| `pnpm lint` / `pnpm typecheck` / `pnpm test`      | Static checks and unit tests                |
+| `pnpm test:e2e`                                   | Browser tests with accessibility checks     |
+| `pnpm ingest -- --file … --url … --from … --to …` | Dry-run import of an official release       |
+
+## Stack
+
+Next.js 16.5 · React 19.3 · TypeScript 7 (6 kept for tooling) · MUI v9 + Tailwind v4 · Supabase (Postgres, email-code sign-in, row-level security) · Vitest · Playwright · Vercel and Supabase in Sydney. The reasons are in ADR-011 to ADR-015.
+
+## Data
+
+Expense figures come from the Parliamentary Service's quarterly disclosures published on data.govt.nz. Each figure on the site links to its source release. Figures are reused under the licence stated on each release.
+
+## Licence
+
+Code is licensed under the [GNU Affero General Public License v3.0](LICENSE).
