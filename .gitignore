@@ -155,3 +155,27 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# --- Project-specific ---
+# Next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+.vercel
+
+# Testing
+/coverage
+/playwright-report
+/test-results
+/blob-report
+
+# Supabase local state
+supabase/.branches
+
+# Ingestion working files (downloaded PDFs, review CSVs)
+/data
+
+# OS
+.DS_Store
+*.pem
