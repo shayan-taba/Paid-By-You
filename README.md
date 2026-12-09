@@ -1,4 +1,4 @@
-# Paid For You
+# Paid By You
 
 What New Zealand MPs spend, and what they say about it. Official expense figures from Parliamentary Service releases, with voluntary answers from MPs' offices shown beside them.
 

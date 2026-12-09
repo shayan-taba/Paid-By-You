@@ -7,7 +7,9 @@
  * Then add --commit. Needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY in .env.local.
  *
  * Safe to re-run with each update of the file: MPs are matched by MemberID, terms by MP,
- * Parliament and start date. Anything with manual_override set is left alone.
+ * Parliament and start date. Anything with manual_override set is left alone. A term the
+ * file still shows as open keeps an end date or flag added since through review; a vacated
+ * date in the file replaces it.
  *
  * Provisional MPs (added from parliament.nz or a release before this file listed them) are
  * never linked silently. The dry run suggests links by name in the review file; re-run with
@@ -22,7 +24,7 @@ import { parseArgs } from "node:util";
 import { createScriptClient, describeError } from "../lib/db";
 import { shortNameKey, slugify } from "../../src/lib/data/names";
 import { markApplied, pendingDecisions, raiseReviewItems } from "../../src/lib/data/review";
-import { buildMembers, nameVariants, parseTerms, type Member } from "./members";
+import { buildMembers, mergeTermState, nameVariants, parseTerms, type Member } from "./members";
 
 const linkKey = (memberId: string, mpId: string) => `link:${memberId}:${mpId}`;
 
@@ -52,6 +54,8 @@ type DbTerm = {
   started_on: string;
   source: string;
   status: string;
+  ended_on: string | null;
+  reason_for_leaving: string | null;
   flagged_reason: string | null;
   flagged_at: string | null;
   manual_override: boolean;
@@ -95,7 +99,7 @@ async function main() {
       db
         .from("mp_terms")
         .select(
-          "id, mp_id, parliament_no, started_on, source, status, flagged_reason, flagged_at, manual_override",
+          "id, mp_id, parliament_no, started_on, source, status, ended_on, reason_for_leaving, flagged_reason, flagged_at, manual_override",
         ),
     ]);
   if (e1 || e2 || e3) throw e1 ?? e2 ?? e3;
@@ -267,15 +271,11 @@ async function main() {
     const rows = m.terms
       .filter((t) => !isLocked(t.parliament, t.electedOn))
       .map((t) => {
-        // An older file still shows a term as open after a check flagged it: keep the flag.
-        const flagged = !t.vacatedOn
-          ? existingTerms.find(
-              (e) =>
-                e.parliament_no === t.parliament &&
-                e.started_on === t.electedOn &&
-                e.status === "flagged",
-            )
-          : undefined;
+        // An older file can still show a term as open after review ended it or a check
+        // flagged it. mergeTermState keeps those; a vacated date in the file always wins.
+        const existing = existingTerms.find(
+          (e) => e.parliament_no === t.parliament && e.started_on === t.electedOn,
+        );
         return {
           mp_id: mpId,
           parliament_no: t.parliament,
@@ -283,12 +283,8 @@ async function main() {
           electorate: t.electorate,
           election_method: t.method,
           started_on: t.electedOn,
-          ended_on: t.vacatedOn,
-          reason_for_leaving: t.reasonForLeaving,
-          status: t.vacatedOn ? "ended" : flagged ? "flagged" : "sworn_in",
+          ...mergeTermState(t, existing),
           source: "member_terms" as const,
-          flagged_reason: flagged?.flagged_reason ?? null,
-          flagged_at: flagged?.flagged_at ?? null,
         };
       });
     const { error: termErr } = await db

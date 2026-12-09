@@ -1,5 +1,5 @@
 {
-  "name": "paid-for-you",
+  "name": "paid-by-you",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -23,7 +23,9 @@
     "prepare": "husky",
     "mps:import-current": "tsx --env-file-if-exists=.env.local scripts/mps/import-current-mps.ts",
     "job:weekly": "tsx --env-file-if-exists=.env.local scripts/jobs/weekly.ts",
-    "review": "tsx --env-file-if-exists=.env.local scripts/review/review.ts"
+    "review": "tsx --env-file-if-exists=.env.local scripts/review/review.ts",
+    "releases": "tsx --env-file-if-exists=.env.local scripts/releases/releases.ts",
+    "photos": "tsx --env-file-if-exists=.env.local scripts/photos/photos.ts"
   },
   "dependencies": {
     "@emotion/cache": "^11.14.0",

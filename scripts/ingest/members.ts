@@ -157,3 +157,58 @@ export function nameVariants(m: Member): string[] {
 export function termsOverlapping(terms: TermRow[], from: string, to: string): TermRow[] {
   return terms.filter((t) => t.electedOn <= to && (t.vacatedOn ?? "9999-12-31") >= from);
 }
+
+export type ExistingTermState = {
+  status: string;
+  ended_on: string | null;
+  reason_for_leaving: string | null;
+  flagged_reason: string | null;
+  flagged_at: string | null;
+};
+
+/**
+ * How a term from the file is saved over what's already in the database.
+ *
+ * The file wins when it has a vacated date, so an official end date replaces one entered
+ * through review. When the file still shows the term as open, an end or flag that was added
+ * since (by review or a check) is kept, so re-running an older file doesn't undo decisions.
+ */
+export function mergeTermState(
+  t: Pick<TermRow, "vacatedOn" | "reasonForLeaving">,
+  existing: ExistingTermState | undefined,
+): ExistingTermState {
+  if (t.vacatedOn) {
+    return {
+      status: "ended",
+      ended_on: t.vacatedOn,
+      reason_for_leaving: t.reasonForLeaving,
+      flagged_reason: null,
+      flagged_at: null,
+    };
+  }
+  if (existing?.status === "ended" && existing.ended_on) {
+    return {
+      status: "ended",
+      ended_on: existing.ended_on,
+      reason_for_leaving: existing.reason_for_leaving,
+      flagged_reason: null,
+      flagged_at: null,
+    };
+  }
+  if (existing?.status === "flagged") {
+    return {
+      status: "flagged",
+      ended_on: null,
+      reason_for_leaving: t.reasonForLeaving,
+      flagged_reason: existing.flagged_reason,
+      flagged_at: existing.flagged_at,
+    };
+  }
+  return {
+    status: "sworn_in",
+    ended_on: null,
+    reason_for_leaving: t.reasonForLeaving,
+    flagged_reason: null,
+    flagged_at: null,
+  };
+}

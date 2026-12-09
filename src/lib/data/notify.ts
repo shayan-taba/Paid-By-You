@@ -14,7 +14,7 @@ export async function sendReport(
 ): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   const to = process.env.REPORT_EMAIL;
-  const from = process.env.REPORT_FROM ?? "Paid For You <onboarding@resend.dev>";
+  const from = process.env.REPORT_FROM ?? "Paid By You <onboarding@resend.dev>";
   if (!key || !to) {
     console.warn(
       `[report not emailed: RESEND_API_KEY or REPORT_EMAIL unset]\n${report.subject}\n${report.text}`,
@@ -27,7 +27,7 @@ export async function sendReport(
     body: JSON.stringify({
       from,
       to: [to],
-      subject: `[Paid For You] ${report.subject}`,
+      subject: `[Paid By You] ${report.subject}`,
       text: report.text,
     }),
   });
