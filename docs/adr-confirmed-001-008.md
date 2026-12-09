@@ -1,6 +1,6 @@
 # Decision log: MP disclosure platform
 
-Dec 8, 2026 · @Savvy
+Dec 8, 2026
 
 ## How decisions are made
 

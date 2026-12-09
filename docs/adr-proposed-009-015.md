@@ -1,52 +1,52 @@
-# Proposed ADRs: technical foundations
+# ADRs 009 and 011 to 015: technical foundations
 
-Versions are current as of 8 December 2026. ADR-010 (privacy and moderation) is still to be written.
+Versions are current as of 8 December 2026. ADR-010 (privacy and moderation) is still to be written. All of these were accepted on 9 December 2026.
 
 | ADR | Decision                               | Outcome                                                                                                    | Status   |
 | --- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------- |
-| 009 | Data ingestion from official releases  | Offline TypeScript script, PDF text extraction, review file, versioned releases                            | Proposed |
-| 011 | Application stack                      | Next.js 16.5 (App Router) + React 19.3 + TypeScript + Supabase, on Node 24 LTS with pnpm                   | Proposed |
-| 012 | UI components and styling              | MUI v9 for components, Tailwind v4 for layout, combined through CSS layers; MUI X Charts for charts        | Proposed |
-| 013 | Data model and immutable public record | Append-only tables enforced by database triggers; RLS on every table                                       | Proposed |
-| 014 | Hosting, region and backups            | Vercel in Sydney (syd1) + Supabase in Sydney (ap-southeast-2), Pro plan before launch, plus off-site dumps | Proposed |
-| 015 | Quality gates                          | ESLint + Prettier, Vitest, Playwright with axe, pgTAP for RLS, GitHub Actions                              | Proposed |
+| 009 | Data ingestion from official releases | xlsx read by header label, review file, PDF archived and hashed, versioned releases | Accepted |
+| 011 | Application stack                      | Next.js 16.5 (App Router) + React 19.3 + TypeScript + Supabase, on Node 24 LTS with pnpm                   | Accepted |
+| 012 | UI components and styling              | MUI v9 for components, Tailwind v4 for layout, combined through CSS layers; MUI X Charts for charts        | Accepted |
+| 013 | Data model, MP identity and immutable public record | Append-only tables enforced by triggers; RLS on every table; MPs matched by MemberID, name variants and cost centre | Accepted |
+| 014 | Hosting, region and backups            | Vercel in Sydney (syd1) + Supabase in Sydney (ap-southeast-2), Pro plan before launch, plus off-site dumps | Accepted |
+| 015 | Quality gates                          | ESLint + Prettier, Vitest, Playwright with axe, pgTAP for RLS, GitHub Actions                              | Accepted |
 
 ---
 
 ## ADR-009: Data ingestion from official releases
 
-**Status:** Proposed
-**Date:** 2026-12-08
+**Status:** Accepted on 9 December 2026 by Savvy
+**Date:** 2026-12-09
 
-**Context.** Parliamentary Service publishes members' expenses each quarter as PDF files, listed on data.govt.nz ("Disclosure of members' expenses from 1 April to 30 June 2024", and so on). There is no API. ADR-004 needs releases back to the 54th Parliament, and ADR-005 says corrections add a version and never overwrite. Every published figure must be traceable to its source (stories J2, J3).
+**Context.** Parliamentary Service publishes each quarter's "Disclosure of members' expenses" as both a PDF and an xlsx on data.govt.nz, older quarters included. There is no API. The xlsx is one sheet: a title row, a two-row merged header (Party, Member, Accommodation: Wellington / Non Wellington, Travel: International / Domestic / VIP Transport, Grand Total, Inter-Parliamentary), one row per MP, a total row per party, a Grand Total row and numbered footnotes. Its structure is consistent, but the table does not always start in the same column, and some releases add a cost-centre code and a "Name" column beside it. Party is printed only on the first row of each party block, dashes mean zero, negative figures are credits, and names carry stray spaces, macron variants and footnote markers such as "(4)". ADR-004 needs releases back to the 54th Parliament, ADR-005 says corrections add a version and never overwrite, and every figure must trace to its source (stories J2, J3). A small amount of manual review each quarter is acceptable.
 
 **Criteria, in priority order:**
 
-1. Every figure traces to a source file, page and hash.
+1. Every figure traces to a source file, row and hash.
 2. Nothing reaches the public site without a human check.
 3. A wrong import can be corrected without rewriting history.
 4. Low running cost and little infrastructure.
 
 **Options.**
 
-| Option                                                                                    | Pros                                                         | Cons                                                                  |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------- |
-| A. Manual entry into an admin form                                                        | No parsing code                                              | 130 MPs × categories × quarters by hand; error-prone; slow            |
-| B. Offline script: extract PDF text, parse, write a review CSV, then commit (recommended) | Reproducible; testable parser; human review step; no servers | Parser must be adjusted when the PDF layout changes                   |
-| C. Scheduled cloud job that fetches and publishes automatically                           | Fully automatic                                              | Publishes unchecked data; scraping fragility hits production directly |
-| D. Commercial PDF-table extraction service                                                | Handles hard layouts                                         | Cost; sends data to a third party; still needs review                 |
+| Option | Pros | Cons |
+| --- | --- | --- |
+| A. Manual entry into an admin form | No parsing code | 130 MPs × categories × quarters by hand; error-prone; slow |
+| B. Offline script reading the xlsx, columns mapped by header label, review CSV, then commit; PDF archived and hashed | Structured numbers with no text extraction; tolerant of column shifts; testable; human review step; no servers | Needs a label-map update if Parliamentary Service renames a column |
+| C. Offline script extracting PDF text | Works if only PDFs exist | Fragile layout parsing; harder to test; not needed while xlsx exists |
+| D. Scheduled cloud job that fetches and publishes automatically | Fully automatic | Publishes unchecked data; source changes hit production directly |
 
-**Decision.** Option B: a TypeScript script (`pnpm ingest`) that hashes the PDF, extracts text with `unpdf`, parses rows with a pure, unit-tested parser, writes a review CSV, and only with `--commit` inserts a new `releases` version and its `expense_lines` using the server secret key. Releases stay unpublished until an admin sets `published_at`.
+**Decision.** Option B. `pnpm ingest` reads the xlsx with `read-excel-file`, finds the header row by looking for "Party" and "Member", and maps every column by its header label, never by position. It carries the party down each block, turns dashes into zero, keeps credits as negative amounts, and moves footnote markers into a list. It checks each MP's categories against their Grand Total, and each block against its party total and the release Grand Total, allowing a dollar or two of rounding. It writes a review CSV. Only with `--commit` does it insert a new `releases` version with its `expense_lines`, using the server secret key. The PDF is hashed and its URL stored with the release as the human-readable source. Releases stay unpublished until an admin sets `published_at`. Failed checks stop the commit unless I have reviewed them and pass `--accept-warnings`; unknown columns are reported as warnings.
 
-**Consequences.** Parser tests use saved page text from real releases as fixtures. MP names in the PDF must match `mps.slug`, and the script fails on any unmatched name rather than guessing. A correction is a new release version that `supersedes` the old one. The script can later run from a manual GitHub Action.
+**Consequences.** Six categories are stored per MP per release: the five that make up Grand Total, plus Inter-Parliamentary, which the release reports separately and which is never added into Grand Total. Grand Total itself is derived, not stored. Footnote text is stored on the release and footnote numbers on each line. Matching rows to MPs follows ADR-013. Backfilling the 54th Parliament uses the same script, one release at a time, oldest first. A correction is a new release version that `supersedes` the old one. The script can later run from a manual GitHub Action.
 
-**Revisit when.** Parliamentary Service publishes CSV or an API, or a release layout defeats text extraction (then try option D for that release only).
+**Revisit when.** Parliamentary Service stops publishing xlsx (fall back to option C), renames the columns, or publishes an API.
 
 ---
 
 ## ADR-011: Application stack
 
-**Status:** Proposed
+**Status:** Accepted on 9 December 2026 by Savvy
 **Date:** 2026-12-08
 
 **Context.** I am the sole developer and already know Next.js, React, MUI, Tailwind and Supabase. The site is mostly public, read-heavy pages (ADR-007), with a small authenticated portal for MP offices and an admin area. Sign-in is email OTP (ADR-003).
@@ -79,6 +79,7 @@ Versions are current as of 8 December 2026. ADR-010 (privacy and moderation) is 
 | Supabase   | `@supabase/supabase-js` 2.120, `@supabase/ssr` 0.12, CLI 3.5 | Use `getClaims()` on the server, never `getSession()`. Note `@supabase/ssr` is still labelled beta                                   |
 | Validation | Zod 4                                                        | Same schemas on client and server                                                                                                    |
 | Forms      | React Hook Form 7 + Server Actions                           |                                                                                                                                      |
+| Release import | `read-excel-file` 9, run with `tsx` | Maintained, small dependency tree; only used by the offline importer (ADR-009) |
 
 **Consequences.** The session refresh runs in `src/proxy.ts` (Next.js 16 renamed middleware to proxy). Pages that read cookies must sit inside `<Suspense>` because Cache Components is on. Subscribe to Next.js and Supabase security advisories.
 
@@ -88,7 +89,7 @@ Versions are current as of 8 December 2026. ADR-010 (privacy and moderation) is 
 
 ## ADR-012: UI components and styling
 
-**Status:** Proposed
+**Status:** Accepted on 9 December 2026 by Savvy
 **Date:** 2026-12-08
 
 **Context.** The office form (ADR-002) needs accessible, well-tested inputs, validation messages and a preview. Public pages need charts (ADR-008) and tables. I know both MUI and Tailwind.
@@ -116,12 +117,12 @@ Versions are current as of 8 December 2026. ADR-010 (privacy and moderation) is 
 
 ---
 
-## ADR-013: Data model and immutable public record
+## ADR-013: Data model, MP identity and immutable public record
 
-**Status:** Proposed
+**Status:** Accepted on 9 December 2026 by Savvy
 **Date:** 2026-12-08
 
-**Context.** ADR-005 keeps the public record permanently and says corrections add a version. ADR-006 separates "submitted" from "published". ADR-003 defines public, office, MP and admin roles. If application code is the only thing stopping an edit, one bug can rewrite an MP's published statement.
+**Context.** ADR-005 keeps the public record permanently and says corrections add a version. Releases print MP names inconsistently (ADR-009), so a name cannot be the key. ADR-006 separates "submitted" from "published". ADR-003 defines public, office, MP and admin roles. If application code is the only thing stopping an edit, one bug can rewrite an MP's published statement.
 
 **Criteria, in priority order:**
 
@@ -137,9 +138,9 @@ Versions are current as of 8 December 2026. ADR-010 (privacy and moderation) is 
 | B. Append-only tables enforced by triggers, plus RLS on every table (recommended) | Enforced by Postgres for every client; easy to test | Corrections need their own rows and UI    |
 | C. Event sourcing or a ledger database                                            | Strong audit trail                                  | Heavy for a solo developer; extra service    |
 
-**Decision.** Option B. `published_answers`, `answer_withdrawals` and `expense_lines` reject UPDATE and DELETE through a trigger. A submission locks once its status leaves `draft`. Publishing copies the submission into `published_answers` with a SHA-256 of the answers. Every table has RLS: the public reads only published rows; office members act only for their own MP (`office_members`); only the MP's own account can add staff; admins need `role=admin` in `app_metadata` and an MFA session (`aal2`). The public reads MPs through `mps_public`, which hides official email addresses.
+**Decision.** Option B. `published_answers`, `answer_withdrawals` and `expense_lines` reject UPDATE and DELETE through a trigger. A submission locks once its status leaves `draft`. Publishing copies the submission into `published_answers` with a SHA-256 of the answers. Every table has RLS: the public reads only published rows; office members act only for their own MP (`office_members`); only the MP's own account can add staff; admins need `role=admin` in `app_metadata` and an MFA session (`aal2`). The public reads MPs through `mps_public`, which hides official email addresses. Each MP also has an identity separate from how releases print them: `mps.member_id` holds their data.govt.nz MemberID when known, and `mp_identifiers` records every name variant (normalised: lower case, no macrons, tidy commas) and cost-centre code seen in releases. The importer matches on cost centre first, then name variants, and never guesses: unmatched rows and conflicts stop the import for me to resolve. Identifiers are admin-only.
 
-**Consequences.** The first migration in `supabase/migrations` implements this, and `supabase/tests/database/rls.test.sql` proves it. The ADR-005 purge job must delete only private tables.
+**Consequences.** The first migration in `supabase/migrations` implements this, and `supabase/tests/database/rls.test.sql` proves it. Each import records new name variants and cost centres for matched MPs, so later quarters need less manual matching. The ADR-005 purge job must delete only private tables.
 
 **Revisit when.** Legal advice requires the ability to remove a published answer outright (then add an admin-only redaction path with its own audit record).
 
@@ -147,7 +148,7 @@ Versions are current as of 8 December 2026. ADR-010 (privacy and moderation) is 
 
 ## ADR-014: Hosting, region and backups
 
-**Status:** Proposed
+**Status:** Accepted on 9 December 2026 by Savvy
 **Date:** 2026-12-08
 
 **Context.** Users are in New Zealand. Neither Vercel nor Supabase has a New Zealand region; both have Sydney. The data is public record plus a small amount of personal data about staff and subscribers (ADR-005). Supabase's Free plan has no automatic backups and pauses inactive projects.
@@ -177,7 +178,7 @@ Versions are current as of 8 December 2026. ADR-010 (privacy and moderation) is 
 
 ## ADR-015: Quality gates
 
-**Status:** Proposed
+**Status:** Accepted on 9 December 2026 by Savvy
 **Date:** 2026-12-08
 
 **Context.** A solo developer, a public site that MPs may scrutinise, and access rules that must not regress. The charter asks for good software engineering practice.
@@ -223,3 +224,4 @@ Versions are current as of 8 December 2026. ADR-010 (privacy and moderation) is 
 - Node.js 26 LTS: https://www.devx.com/coding/nodejs-26-lts-new-features-release-date/
 - ESLint 10: https://infoq.com/news/2026/04/eslint-10-release
 - MP expenses on data.govt.nz: https://catalogue.data.govt.nz/dataset/mps-expenses
+- read-excel-file: https://www.npmjs.com/package/read-excel-file
