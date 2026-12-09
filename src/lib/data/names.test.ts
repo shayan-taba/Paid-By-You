@@ -7,6 +7,8 @@ import {
   normaliseParty,
   profileLetters,
   shortNameKey,
+  shortNameKeys,
+  surnameCandidates,
   slugify,
   toFirstLast,
 } from "./names";
@@ -74,7 +76,10 @@ describe("names", () => {
     expect(listedName("Hon Brooke VAN VELDEN")).toBe("van Velden, Brooke");
     expect(listedName("Hon Brooke van VELDEN")).toBe("van Velden, Brooke");
     expect(listedName("Kieran MCANULTY")).toBe("McAnulty, Kieran");
+    expect(listedName("Hon Laura McCLURE")).toBe("McClure, Laura");
+    expect(listedName("Mark McCabe")).toBe("Mark McCabe");
     expect(listedName("Greg O'CONNOR")).toBe("O'Connor, Greg");
+    expect(listedName("Anahila KANONGATA'A-SUISUIKI")).toBe("Kanongata'a-Suisuiki, Anahila");
     expect(listedName("Hon Shane D JONES")).toBe("Jones, Shane D");
     expect(listedName("Hon Shane Jones")).toBe("Shane Jones");
     expect(listedName("Peters, Rt Hon Winston")).toBe("Peters, Winston");
@@ -94,5 +99,27 @@ describe("names", () => {
       expect(shortNameKey(csv!)).toBe(shortNameKey(page!));
     }
     expect(shortNameKey("Hon Carmel Jean SEPULONI")).toBe(shortNameKey("Sepuloni, Carmel"));
+  });
+
+  it("removes post-nominals after a comma", () => {
+    expect(normaliseName("Hon Judith Collins, KC")).toBe("judith collins");
+  });
+
+  it("offers every surname split for plain given-first names", () => {
+    expect(shortNameKeys("Hon Brooke van Velden")).toEqual(["vanvelden|brooke", "velden|brooke"]);
+    expect(shortNameKeys("Sepuloni, Carmel Jean")).toEqual(["sepuloni|carmel"]);
+    expect(shortNameKeys("Hon Shane JONES")).toEqual(["jones|shane"]);
+  });
+
+  it("suggests MPs by surname for an unmatched release name", () => {
+    const names = [
+      { mpId: "k", value: "kanongata'a-suisuiki, anahila" },
+      { mpId: "a", value: "allan, kiritapu" },
+      { mpId: "m", value: "mcclure, laura" },
+      { mpId: "x", value: "anahila kanongata'a-suisuiki" },
+    ];
+    expect(surnameCandidates("Kanongata'a, Anahila", names)).toEqual(["k"]);
+    expect(surnameCandidates("Allan, Kiri", names)).toEqual(["a"]);
+    expect(surnameCandidates("Trask, Laura", names)).toEqual([]);
   });
 });

@@ -1,0 +1,157 @@
+{
+  "columns": [
+    {
+      "source": "parliament",
+      "label": "party",
+      "role": "party"
+    },
+    {
+      "source": "parliament",
+      "label": "member",
+      "role": "member"
+    },
+    {
+      "source": "parliament",
+      "label": "new cost centre",
+      "role": "cost_centre"
+    },
+    {
+      "source": "parliament",
+      "label": "cost centre",
+      "role": "cost_centre"
+    },
+    {
+      "source": "parliament",
+      "label": "name",
+      "role": "display_name"
+    },
+    {
+      "source": "parliament",
+      "label": "accommodation|wellington",
+      "key": "accommodation_wellington",
+      "group": "accommodation_wellington",
+      "name": "Wellington accommodation",
+      "inTotal": true
+    },
+    {
+      "source": "parliament",
+      "label": "accommodation|non wellington",
+      "key": "accommodation_other",
+      "group": "accommodation_other",
+      "name": "Other accommodation",
+      "inTotal": true
+    },
+    {
+      "source": "parliament",
+      "label": "travel|air",
+      "key": "travel_air",
+      "group": "travel",
+      "name": "Air travel",
+      "inTotal": true,
+      "note": "Releases up to 2024. Replaced by domestic and international."
+    },
+    {
+      "source": "parliament",
+      "label": "travel|surface",
+      "key": "travel_surface",
+      "group": "travel",
+      "name": "Surface travel",
+      "inTotal": true,
+      "note": "Releases up to 2024."
+    },
+    {
+      "source": "parliament",
+      "label": "travel|international",
+      "key": "travel_international",
+      "group": "travel",
+      "name": "International travel",
+      "inTotal": true
+    },
+    {
+      "source": "parliament",
+      "label": "travel|domestic",
+      "key": "travel_domestic",
+      "group": "travel",
+      "name": "Domestic travel",
+      "inTotal": true
+    },
+    {
+      "source": "parliament",
+      "label": "travel|vip transport",
+      "key": "vip_transport",
+      "group": "travel",
+      "name": "VIP transport",
+      "inTotal": true
+    },
+    {
+      "source": "parliament",
+      "label": "grand total",
+      "key": "grand_total",
+      "group": "total",
+      "name": "Grand total",
+      "inTotal": false
+    },
+    {
+      "source": "parliament",
+      "label": "inter-parliamentary office of the clerk",
+      "key": "inter_parliamentary",
+      "group": "reported_separately",
+      "name": "Inter-parliamentary travel (Office of the Clerk)",
+      "inTotal": false
+    },
+    {
+      "source": "executive",
+      "label": "member of the executive",
+      "role": "member"
+    },
+    {
+      "source": "executive",
+      "label": "wellington accommodation",
+      "key": "accommodation_wellington",
+      "group": "accommodation_wellington",
+      "name": "Wellington accommodation",
+      "inTotal": true
+    },
+    {
+      "source": "executive",
+      "label": "out of wellington accommodation",
+      "key": "accommodation_other",
+      "group": "accommodation_other",
+      "name": "Out of Wellington accommodation",
+      "inTotal": true
+    },
+    {
+      "source": "executive",
+      "label": "domestic air travel",
+      "key": "domestic_air",
+      "group": "travel",
+      "name": "Domestic air travel",
+      "inTotal": true
+    },
+    {
+      "source": "executive",
+      "label": "surface travel (ministers, spouse and staff",
+      "key": "surface_travel",
+      "group": "travel",
+      "name": "Surface travel (ministers, spouses and staff)",
+      "inTotal": true,
+      "note": "DIA's header really does have an unclosed bracket once the (B) marker is removed."
+    },
+    {
+      "source": "executive",
+      "label": "sub total internal costs",
+      "key": "internal_subtotal",
+      "group": "total",
+      "name": "Subtotal, internal costs",
+      "inTotal": false
+    },
+    {
+      "source": "executive",
+      "label": "official cabinet approved international travel",
+      "key": "international_official",
+      "group": "reported_separately",
+      "name": "Official Cabinet-approved international travel",
+      "inTotal": false
+    }
+  ]
+}

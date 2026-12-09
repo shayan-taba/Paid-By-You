@@ -15,7 +15,9 @@ const POST_NOMINALS =
 
 /** Removes leading titles and trailing post-nominals, in either name order. */
 export function stripTitles(raw: string): string {
-  const clean = raw.replace(/\s+/g, " ").trim();
+  // Post-nominals come off the whole name first: "Hon Judith Collins, KC" has a comma that
+  // isn't the surname separator.
+  const clean = raw.replace(/\s+/g, " ").trim().replace(POST_NOMINALS, "").trim();
   const i = clean.indexOf(",");
   if (i === -1) return clean.replace(TITLES, "").replace(POST_NOMINALS, "").trim();
   const surname = clean.slice(0, i).replace(TITLES, "").trim();
@@ -32,18 +34,33 @@ export function stripTitles(raw: string): string {
 const PARTICLES = new Set(["van", "von", "der", "den", "de", "du"]);
 
 const hasLetters = (s: string) => /\p{L}/u.test(s);
-const isUpper = (s: string) => hasLetters(s) && s === s.toUpperCase() && s !== s.toLowerCase();
+// "JONES", and also "McCLURE" or "MacINDOE", which the Member Terms CSV prints that way.
+const isUpper = (s: string) => {
+  const rest = s.replace(/^Ma?c(?=\p{Lu})/u, "");
+  return hasLetters(rest) && rest === rest.toUpperCase() && rest !== rest.toLowerCase();
+};
 
-/** "JONES" -> "Jones", "WADE-BROWN" -> "Wade-Brown", "O'CONNOR" -> "O'Connor", "MCANULTY" -> "McAnulty". */
+/**
+ * "JONES" -> "Jones", "WADE-BROWN" -> "Wade-Brown", "O'CONNOR" -> "O'Connor",
+ * "MCANULTY" -> "McAnulty", "KANONGATA'A-SUISUIKI" -> "Kanongata'a-Suisuiki".
+ */
 export function titleCaseSurname(raw: string): string {
   const words = raw.split(" ");
   return words
     .map((word, i) => {
       const lower = word.toLowerCase();
       if (i < words.length - 1 && PARTICLES.has(lower)) return lower;
-      return lower
-        .replace(/(^|[-'’])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase())
-        .replace(/^Mc(\p{L})/u, (_, ch: string) => `Mc${ch.toUpperCase()}`);
+      return (
+        lower
+          // Capital at the start and after a hyphen; after an apostrophe only in a one-letter
+          // prefix like O' or D' ("O'Connor"), not inside a name ("Kanongata'a").
+          .replace(/(^|-)(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase())
+          .replace(
+            /(^|-)(\p{L}['’])(\p{L})/gu,
+            (_, sep: string, pre: string, ch: string) => sep + pre + ch.toUpperCase(),
+          )
+          .replace(/^Mc(\p{L})/u, (_, ch: string) => `Mc${ch.toUpperCase()}`)
+      );
     })
     .join(" ");
 }
@@ -169,6 +186,25 @@ export function shortNameKey(raw: string): string | null {
   return surname && first ? `${surname}|${lettersOnly(first)}` : null;
 }
 
+/**
+ * Every possible shortNameKey for a name. For "Surname, Given" that's just shortNameKey.
+ * For a plain "Given Surname" (DIA prints "Hon Brooke van Velden") the surname could start
+ * at any word after the first, so each split is offered: "vanvelden|brooke", "velden|brooke".
+ * Callers only accept a match when exactly one MP fits.
+ */
+export function shortNameKeys(raw: string): string[] {
+  const name = listedName(raw);
+  if (name.includes(",")) return [shortNameKey(name)].filter((k): k is string => !!k);
+  const words = name.split(" ").filter(Boolean);
+  const first = lettersOnly(words[0] ?? "");
+  if (!first) return [];
+  return words
+    .slice(1)
+    .map((_, i) => lettersOnly(words.slice(i + 1).join(" ")))
+    .filter(Boolean)
+    .map((surname) => `${surname}|${first}`);
+}
+
 /** shortNameKey without the separator, to compare with a "surname-firstname" address. */
 export function shortNameLetters(name: string): string | null {
   return shortNameKey(name)?.replace("|", "") ?? null;
@@ -177,4 +213,26 @@ export function shortNameLetters(name: string): string | null {
 /** Letters of the last path segment: ".../trask-laura/" -> "trasklaura". */
 export function profileLetters(url: string): string {
   return lettersOnly(new URL(url).pathname.split("/").filter(Boolean).at(-1) ?? "");
+}
+
+/**
+ * MPs an unmatched name might be: same surname letters, or one surname starting with the
+ * other ("Kanongata'a" and "Kanongata'a-Suisuiki"). A hint for review only.
+ */
+export function surnameCandidates(
+  name: string,
+  names: { mpId: string; value: string }[],
+  limit = 5,
+): string[] {
+  const surname = lettersOnly(listedName(name).split(",")[0] ?? "");
+  if (surname.length < 3) return [];
+  const hits = new Set<string>();
+  for (const n of names) {
+    const listed = listedName(n.value);
+    if (!listed.includes(",")) continue;
+    const other = lettersOnly(listed.split(",")[0]!);
+    if (other.length >= 3 && (other.startsWith(surname) || surname.startsWith(other)))
+      hits.add(n.mpId);
+  }
+  return [...hits].slice(0, limit);
 }

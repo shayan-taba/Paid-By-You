@@ -16,6 +16,7 @@ export type ReviewKind =
   | "details_changed"
   | "unmatched_release_name"
   | "release_warning"
+  | "unknown_column"
   | "check_failed";
 
 export type NewReviewItem = {
@@ -64,11 +65,19 @@ export async function raiseReviewItems(db: SupabaseClient, items: NewReviewItem[
     data.forEach((r) => live.add(r.dedupe_key as string));
   }
 
-  if (live.size) {
+  // Live items are refreshed with the latest title, detail and candidates, so an item
+  // raised by an older run shows what this run found.
+  for (const item of unique.filter((i) => live.has(i.dedupeKey))) {
     const { error } = await db
       .from("review_items")
-      .update({ last_seen_at: new Date().toISOString() })
-      .in("dedupe_key", [...live])
+      .update({
+        last_seen_at: new Date().toISOString(),
+        title: item.title,
+        detail: item.detail ?? null,
+        candidate_mp_ids: item.candidateMpIds ?? [],
+        payload: item.payload ?? {},
+      })
+      .eq("dedupe_key", item.dedupeKey)
       .or(LIVE);
     if (error) throw error;
   }
