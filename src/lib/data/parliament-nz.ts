@@ -33,11 +33,15 @@ const text = (el: Element | null | undefined) =>
   (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
 /**
- * Makes the photo URL absolute. The query string is kept: it holds the crop and size, and
+ * Makes the photo URL absolute, or null for the placeholder shown when there's no photo. The query string is kept: it holds the crop and size, and
  * its "v" value changes when Parliament replaces the photo.
  */
-export function cleanPhotoUrl(src: string, base: string): string {
-  return new URL(src, base).toString();
+export function cleanPhotoUrl(src: string | null | undefined, base: string): string | null {
+  if (!src) return null;
+  const url = new URL(src, base);
+  // MPs without a photo get the lazy-load placeholder; only real photos live under /media/.
+  if (!url.pathname.startsWith("/media/") || /placeholder/i.test(url.pathname)) return null;
+  return url.toString();
 }
 
 export function cleanProfileUrl(href: string, base: string): string {
@@ -83,7 +87,7 @@ export function extractCurrentMps(doc: Document, base = CURRENT_MPS_URL): Curren
       electorate: electorate && !/^list$/i.test(electorate) ? electorate : null,
       otherNames: [...new Set(otherNames)],
       profileUrl,
-      photoUrl: img ? cleanPhotoUrl(img.getAttribute("src")!, base) : null,
+      photoUrl: cleanPhotoUrl(img?.getAttribute("src"), base),
     });
   }
   return mps;

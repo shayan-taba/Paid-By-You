@@ -1,20 +1,32 @@
-import Button from "@mui/material/Button";
-import Container from "@mui/material/Container";
 import Typography from "@mui/material/Typography";
+import { AppLink } from "@/components/AppLink";
 
 export default function Home() {
   return (
-    <Container component="main" maxWidth="md" className="py-16">
-      <Typography variant="h3" component="h1" gutterBottom>
-        What your MP spends, and what they say about it
+    <div className="max-w-2xl">
+      <Typography variant="h1" gutterBottom>
+        What New Zealand MPs spend on travel and accommodation
       </Typography>
-      <Typography className="mb-8" color="text.secondary">
-        Official expense figures from Parliamentary Service releases, with voluntary answers from
-        MPs&apos; offices shown beside them.
+      <Typography className="mb-4">
+        Every quarter, the Parliamentary Service publishes each MP&apos;s travel and accommodation
+        costs, and the Department of Internal Affairs publishes ministers&apos;. This site shows
+        those figures for each MP, quarter by quarter, as they were published.
       </Typography>
-      <Button href="/office/sign-in" variant="outlined">
-        MP office sign-in
-      </Button>
-    </Container>
+      <Typography className="mb-8">
+        MPs&apos; offices can add a short explanation alongside their figures. Answering is
+        voluntary.
+      </Typography>
+      <ul className="space-y-2">
+        <li>
+          <AppLink href="/mps">Browse current MPs</AppLink>
+        </li>
+        <li>
+          <AppLink href="/mps/former">Browse former MPs</AppLink>
+        </li>
+        <li>
+          <AppLink href="/office/sign-in">MP office sign-in</AppLink>
+        </li>
+      </ul>
+    </div>
   );
 }

@@ -11,7 +11,7 @@
 ## First run
 
 ```bash
-git clone <repo-url> paid-for-you && cd paid-for-you
+git clone <repo-url> paid-by-you && cd paid-by-you
 pnpm install
 pnpm db:start                 # starts Supabase in containers (OrbStack must be running); prints the API URL and publishable key
 cp .env.example .env.local    # paste the URL and publishable key in
@@ -116,6 +116,23 @@ Photos on parliament.nz are excluded from Parliament's CC BY licence, so only ea
 - `site_settings.show_mp_photos` is on. This is the global switch, off by default.
 - That MP's `photo_permission` records how reuse was cleared, for example "Written permission, Parliamentary Service, 10 January 2027".
 
+`pnpm mps:import-current` records the photo URL for every MP on the current MPs page. The site links to that URL; Next.js's image optimiser fetches it and serves a resized, cached copy. Nothing is downloaded into the repo or the database. Former MPs have no photo and show initials.
+
+```bash
+pnpm photos
+pnpm photos on
+pnpm photos allow --all --permission "Written permission, Parliamentary Service, 10 January 2027"
+pnpm photos allow <slug> --permission "..."
+pnpm photos revoke <slug>
+pnpm photos off
+```
+
+These change whichever database `.env.local` points at, so turning photos on locally to preview them doesn't affect production. Don't run `on` against production until the Parliamentary Service has given permission. Restart `pnpm dev` after a change; pages are cached for an hour.
+
+## Party colours
+
+Party names and colours are in `config/parties.json`. Each party lists the forms its name takes in the files under `matches`. A new party only needs an entry there; until then it shows its name as published with a grey marker. Colours appear only as a small dot next to the name.
+
 ## Review queue
 
 For what to run in each situation and how to decide each kind of item, see [data-runbook.md](data-runbook.md).
@@ -171,15 +188,15 @@ parliament.nz and data.govt.nz both block data-centre traffic, so the weekly job
 **Spare PC:**
 
 ```bash
-git clone <repo-url> paid-for-you && cd paid-for-you
+git clone <repo-url> paid-by-you && cd paid-by-you
 pnpm install
 pnpm exec playwright install chromium
 ```
 
 Its `.env.local` needs only `SITE_URL` (the production URL), `CRON_SECRET` (same value as Vercel) and `MEMBER_TERMS_DATASET_ID` (the part after `/dataset/` in the Member Terms dataset's address on catalogue.data.govt.nz). Run `pnpm job:weekly` once by hand, then schedule it:
 
-- Windows: `schtasks /Create /SC WEEKLY /D MON /ST 09:00 /TN "Paid For You weekly checks" /TR "cmd /c cd /d C:\path\to\paid-for-you && pnpm job:weekly >> data\weekly.log 2>&1"`. In Task Scheduler, also tick "Run task as soon as possible after a scheduled start is missed".
-- macOS or Linux: `crontab -e`, then `0 9 * * 1 cd /path/to/paid-for-you && pnpm job:weekly >> data/weekly.log 2>&1`.
+- Windows: `schtasks /Create /SC WEEKLY /D MON /ST 09:00 /TN "Paid By You weekly checks" /TR "cmd /c cd /d C:\path\to\paid-by-you && pnpm job:weekly >> data\weekly.log 2>&1"`. In Task Scheduler, also tick "Run task as soon as possible after a scheduled start is missed".
+- macOS or Linux: `crontab -e`, then `0 9 * * 1 cd /path/to/paid-by-you && pnpm job:weekly >> data/weekly.log 2>&1`.
 
 If the PC is off for a while, run `pnpm job:weekly` from the laptop with the same three variables. The results are in the `source_checks` table.
 
@@ -239,6 +256,16 @@ pnpm ingest --xlsx data/parliamentary-disclosure/<file>.xlsx --xlsx-url "https:/
 | Totals that don't add up, or a title for another quarter | Check the file, then accept to let this exact file through, or reject. |
 
 After deciding, run the same `--commit` command again.
+
+**Publishing.** Releases are saved unpublished, and the public pages only read published ones. Once the links are in and the figures checked:
+
+```bash
+pnpm releases
+pnpm releases publish <id-prefix>
+pnpm releases publish --all
+```
+
+`--all` publishes every unpublished release that has its xlsx link and lists any it skipped.
 
 A quarter that spans an election, such as October to December 2023 or 2026, gives one figure per MP that can't be split. Each figure is linked to the Parliaments its MP sat in during the quarter, using the term dates (the `expense_line_parliaments` view):
 

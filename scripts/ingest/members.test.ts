@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildMembers,
+  mergeTermState,
   nameVariants,
   parseCsv,
   parseDate,
@@ -101,5 +102,46 @@ describe("Member Terms CSV names", () => {
     expect(members.map((m) => m.nameAsListed)).toEqual(["Verrall, Ayesha", "Peters, Winston"]);
     expect(members[1]!.terms[0]!.nameInFile).toBe("Rt Hon Winston PETERS");
     expect(nameVariants(members[1]!)).toEqual(["peters, winston", "winston peters"]);
+  });
+});
+
+describe("mergeTermState", () => {
+  const ended = {
+    status: "ended",
+    ended_on: "2026-11-06",
+    reason_for_leaving: "Not returned at 2026 election",
+    flagged_reason: null,
+    flagged_at: null,
+  };
+  const flagged = {
+    status: "flagged",
+    ended_on: null,
+    reason_for_leaving: null,
+    flagged_reason: "Not on the current MPs page",
+    flagged_at: "2026-11-20T00:00:00Z",
+  };
+
+  it("keeps an end date from review when the file still shows the term open", () => {
+    expect(mergeTermState({ vacatedOn: null, reasonForLeaving: null }, ended)).toEqual(ended);
+  });
+
+  it("replaces a review end date with the file's official one", () => {
+    expect(
+      mergeTermState({ vacatedOn: "2026-11-07", reasonForLeaving: "Defeated" }, ended),
+    ).toMatchObject({ status: "ended", ended_on: "2026-11-07", reason_for_leaving: "Defeated" });
+  });
+
+  it("keeps a flag while the file shows the term open, and clears it once vacated", () => {
+    expect(mergeTermState({ vacatedOn: null, reasonForLeaving: null }, flagged)).toEqual(flagged);
+    expect(
+      mergeTermState({ vacatedOn: "2026-11-07", reasonForLeaving: "Retired" }, flagged),
+    ).toMatchObject({ status: "ended", flagged_reason: null, flagged_at: null });
+  });
+
+  it("treats a new open term as sitting", () => {
+    expect(mergeTermState({ vacatedOn: null, reasonForLeaving: null }, undefined)).toMatchObject({
+      status: "sworn_in",
+      ended_on: null,
+    });
   });
 });

@@ -1,0 +1,29 @@
+{
+  "fallbackColour": "#8A8F98",
+  "parties": [
+    {
+      "name": "National",
+      "colour": "#00529F",
+      "matches": ["New Zealand National Party", "National"]
+    },
+    { "name": "Labour", "colour": "#D82A20", "matches": ["New Zealand Labour Party", "Labour"] },
+    {
+      "name": "Green",
+      "colour": "#098137",
+      "matches": ["Green Party of Aotearoa New Zealand", "Green Party", "Green"]
+    },
+    { "name": "ACT", "colour": "#FDE401", "matches": ["ACT New Zealand", "ACT"] },
+    { "name": "NZ First", "colour": "#1F1F1F", "matches": ["New Zealand First", "NZ First"] },
+    {
+      "name": "Te Pāti Māori",
+      "colour": "#B2001A",
+      "matches": ["Te Pāti Māori", "Māori Party", "Maori Party"]
+    },
+    {
+      "name": "Opportunity",
+      "colour": "#32DAC3",
+      "matches": ["The Opportunity Party", "Opportunity", "TOP", "The Opportunity Party (TOP)"]
+    },
+    { "name": "Independent", "colour": "#8A8F98", "matches": ["Independent"] }
+  ]
+}

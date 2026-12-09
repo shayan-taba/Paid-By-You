@@ -18,12 +18,17 @@ pnpm review reject 17 --note "different person"
 pnpm review accept --batch "parliament 55" --kind new_mp --all
 pnpm review export --batch backfill
 pnpm review import data/review-backfill.csv
+pnpm releases
+pnpm releases publish 3f2a
+pnpm releases publish --all
+pnpm photos
 ```
 
 - `list` shows details and candidate MPs (with slugs for `--pick`). `find` looks up any MP's slug by part of a name.
 - `--all` needs both `--batch` and `--kind`, so bulk decisions stay deliberate. Use it only for kinds that are safe in bulk (marked below).
 - For big batches, `export` writes a CSV: fill in `decision` (accept or reject) plus `pick`, `ended_on`, `reason` or `note`, then `import` it.
 - After deciding, run the same import command again. It applies the decisions and skips anything already saved.
+- Imported releases are saved unpublished and the site doesn't show them. `pnpm releases` lists them; `publish` takes the start of an id, or `--all` for every unpublished release that has its xlsx link.
 
 ## Situations
 
@@ -56,7 +61,12 @@ pnpm ingest --dir data/ministerial-disclosure --commit
 pnpm review list
 ```
 
-Check the dry run's dates and MP count against the PDF before committing. Add each file's link to `sources.csv` in its folder (`file,xlsx_url,pdf_url`) and re-run the `--commit` line; a release can't be published without its link.
+Check the dry run's dates and MP count against the PDF before committing. Add each file's link to `sources.csv` in its folder (`file,xlsx_url,pdf_url`) and re-run the `--commit` line; a release can't be published without its link. Then:
+
+```
+pnpm releases
+pnpm releases publish --all
+```
 
 ### Weekly check email
 
