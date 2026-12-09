@@ -17,6 +17,7 @@ What New Zealand MPs spend, and what they say about it. Official expense figures
 | `pnpm db:types`                                     | Regenerate database types                                      |
 | `pnpm lint` / `pnpm typecheck` / `pnpm test`        | Static checks and unit tests                                   |
 | `pnpm test:e2e`                                     | Browser tests with accessibility checks                        |
+| `pnpm import:members --terms …`                     | Load MPs and terms from data.govt.nz (run before releases)     |
 | `pnpm ingest --xlsx … --xlsx-url … --from … --to …` | Dry-run import of a quarterly release (add `--commit` to save) |
 
 ## Stack
@@ -25,7 +26,7 @@ Next.js 16.5 · React 19.3 · TypeScript 7 (6 kept for tooling) · MUI v9 + Tail
 
 ## Data
 
-Expense figures come from the Parliamentary Service's quarterly disclosures published on data.govt.nz. Each figure on the site links to its source release. Figures are reused under the licence stated on each release.
+Expense figures come from the Parliamentary Service's quarterly members' expense disclosures. MP details and terms come from its Members of Parliament dataset on data.govt.nz (CC BY 4.0). Each figure on the site links to its source release.
 
 ## Security
 

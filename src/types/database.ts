@@ -45,14 +45,14 @@ isOneToOne: true
                   ]
                 },"expense_lines": {
                   Row: {
-                    "amount_cents": number,"category": string,"id": number,"mp_id": string,"release_id": string,"source_page": number | null
+                    "amount_cents": number,"category": Database["public"]['Enums']["expense_category"],"footnotes": (number)[],"id": number,"mp_id": string,"release_id": string,"reported_name": string,"reported_party": string,"source_row": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_cents": number,"category": string,"id"?: never,"mp_id": string,"release_id": string,"source_page"?: number | null
+                    "amount_cents": number,"category": Database["public"]['Enums']["expense_category"],"footnotes"?: (number)[],"id"?: never,"mp_id": string,"release_id": string,"reported_name": string,"reported_party": string,"source_row": number
                   }
                   Update: {
-                    "amount_cents"?: number,"category"?: string,"id"?: never,"mp_id"?: string,"release_id"?: string,"source_page"?: number | null
+                    "amount_cents"?: number,"category"?: Database["public"]['Enums']["expense_category"],"footnotes"?: (number)[],"id"?: never,"mp_id"?: string,"release_id"?: string,"reported_name"?: string,"reported_party"?: string,"source_row"?: number
                   }
                   Relationships: [
                     {
@@ -73,6 +73,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "response_status"
       referencedColumns: ["mp_id"]
+    },{
+      foreignKeyName: "expense_lines_release_id_fkey"
+      columns: ["release_id"]
+isOneToOne: false
+      referencedRelation: "release_parliaments"
+      referencedColumns: ["release_id"]
     },{
       foreignKeyName: "expense_lines_release_id_fkey"
       columns: ["release_id"]
@@ -125,16 +131,60 @@ isOneToOne: false
       referencedColumns: ["quarter_id"]
     }
                   ]
-                },"mp_terms": {
+                },"mp_identifiers": {
                   Row: {
-                    "ended_on": string | null,"mp_id": string,"parliament_no": number,"started_on": string
+                    "created_at": string,"first_seen_release": string | null,"id": number,"kind": Database["public"]['Enums']["mp_identifier_kind"],"mp_id": string,"value": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "ended_on"?: string | null,"mp_id": string,"parliament_no": number,"started_on": string
+                    "created_at"?: string,"first_seen_release"?: string | null,"id"?: never,"kind": Database["public"]['Enums']["mp_identifier_kind"],"mp_id": string,"value": string
                   }
                   Update: {
-                    "ended_on"?: string | null,"mp_id"?: string,"parliament_no"?: number,"started_on"?: string
+                    "created_at"?: string,"first_seen_release"?: string | null,"id"?: never,"kind"?: Database["public"]['Enums']["mp_identifier_kind"],"mp_id"?: string,"value"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mp_identifiers_first_seen_release_fkey"
+      columns: ["first_seen_release"]
+isOneToOne: false
+      referencedRelation: "release_parliaments"
+      referencedColumns: ["release_id"]
+    },{
+      foreignKeyName: "mp_identifiers_first_seen_release_fkey"
+      columns: ["first_seen_release"]
+isOneToOne: false
+      referencedRelation: "releases"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mp_identifiers_mp_id_fkey"
+      columns: ["mp_id"]
+isOneToOne: false
+      referencedRelation: "mps"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mp_identifiers_mp_id_fkey"
+      columns: ["mp_id"]
+isOneToOne: false
+      referencedRelation: "mps_public"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mp_identifiers_mp_id_fkey"
+      columns: ["mp_id"]
+isOneToOne: false
+      referencedRelation: "response_status"
+      referencedColumns: ["mp_id"]
+    }
+                  ]
+                },"mp_terms": {
+                  Row: {
+                    "election_method": string | null,"electorate": string | null,"ended_on": string | null,"flagged_at": string | null,"flagged_reason": string | null,"id": number,"manual_override": boolean,"mp_id": string,"override_note": string | null,"parliament_no": number,"party": string | null,"reason_for_leaving": string | null,"source": Database["public"]['Enums']["record_source"],"started_on": string,"status": Database["public"]['Enums']["term_status"],"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "election_method"?: string | null,"electorate"?: string | null,"ended_on"?: string | null,"flagged_at"?: string | null,"flagged_reason"?: string | null,"id"?: never,"manual_override"?: boolean,"mp_id": string,"override_note"?: string | null,"parliament_no": number,"party"?: string | null,"reason_for_leaving"?: string | null,"source"?: Database["public"]['Enums']["record_source"],"started_on": string,"status"?: Database["public"]['Enums']["term_status"],"updated_at"?: string
+                  }
+                  Update: {
+                    "election_method"?: string | null,"electorate"?: string | null,"ended_on"?: string | null,"flagged_at"?: string | null,"flagged_reason"?: string | null,"id"?: never,"manual_override"?: boolean,"mp_id"?: string,"override_note"?: string | null,"parliament_no"?: number,"party"?: string | null,"reason_for_leaving"?: string | null,"source"?: Database["public"]['Enums']["record_source"],"started_on"?: string,"status"?: Database["public"]['Enums']["term_status"],"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -159,14 +209,14 @@ isOneToOne: false
                   ]
                 },"mps": {
                   Row: {
-                    "created_at": string,"electorate": string | null,"full_name": string,"id": string,"official_email": string | null,"party": string | null,"slug": string
+                    "created_at": string,"electorate": string | null,"full_name": string,"id": string,"manual_override": boolean,"member_id": string | null,"official_email": string | null,"override_note": string | null,"party": string | null,"photo_permission": string | null,"photo_source_url": string | null,"profile_url": string | null,"slug": string,"source": Database["public"]['Enums']["record_source"],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"electorate"?: string | null,"full_name": string,"id"?: string,"official_email"?: string | null,"party"?: string | null,"slug": string
+                    "created_at"?: string,"electorate"?: string | null,"full_name": string,"id"?: string,"manual_override"?: boolean,"member_id"?: string | null,"official_email"?: string | null,"override_note"?: string | null,"party"?: string | null,"photo_permission"?: string | null,"photo_source_url"?: string | null,"profile_url"?: string | null,"slug": string,"source"?: Database["public"]['Enums']["record_source"],"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"electorate"?: string | null,"full_name"?: string,"id"?: string,"official_email"?: string | null,"party"?: string | null,"slug"?: string
+                    "created_at"?: string,"electorate"?: string | null,"full_name"?: string,"id"?: string,"manual_override"?: boolean,"member_id"?: string | null,"official_email"?: string | null,"override_note"?: string | null,"party"?: string | null,"photo_permission"?: string | null,"photo_source_url"?: string | null,"profile_url"?: string | null,"slug"?: string,"source"?: Database["public"]['Enums']["record_source"],"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -275,6 +325,12 @@ isOneToOne: false
       foreignKeyName: "quarters_release_id_fkey"
       columns: ["release_id"]
 isOneToOne: false
+      referencedRelation: "release_parliaments"
+      referencedColumns: ["release_id"]
+    },{
+      foreignKeyName: "quarters_release_id_fkey"
+      columns: ["release_id"]
+isOneToOne: false
       referencedRelation: "releases"
       referencedColumns: ["id"]
     }
@@ -293,25 +349,73 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"releases": {
+                },"record_changes": {
                   Row: {
-                    "id": string,"imported_at": string,"period_end": string,"period_start": string,"published_at": string | null,"source_sha256": string,"source_url": string,"supersedes": string | null,"version": number
+                    "action": string,"changed_at": string,"changed_by": string,"id": number,"new_row": Json | null,"old_row": NonNullable<Json>,"row_id": string,"table_name": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "id"?: string,"imported_at"?: string,"period_end": string,"period_start": string,"published_at"?: string | null,"source_sha256": string,"source_url": string,"supersedes"?: string | null,"version"?: number
+                    "action": string,"changed_at"?: string,"changed_by"?: string,"id"?: never,"new_row"?: Json | null,"old_row": NonNullable<Json>,"row_id": string,"table_name": string
                   }
                   Update: {
-                    "id"?: string,"imported_at"?: string,"period_end"?: string,"period_start"?: string,"published_at"?: string | null,"source_sha256"?: string,"source_url"?: string,"supersedes"?: string | null,"version"?: number
+                    "action"?: string,"changed_at"?: string,"changed_by"?: string,"id"?: never,"new_row"?: Json | null,"old_row"?: NonNullable<Json>,"row_id"?: string,"table_name"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"releases": {
+                  Row: {
+                    "footnotes": NonNullable<Json>,"id": string,"imported_at": string,"pdf_sha256": string | null,"pdf_url": string | null,"period_end": string,"period_start": string,"published_at": string | null,"supersedes": string | null,"version": number,"xlsx_sha256": string,"xlsx_url": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "footnotes"?: NonNullable<Json>,"id"?: string,"imported_at"?: string,"pdf_sha256"?: string | null,"pdf_url"?: string | null,"period_end": string,"period_start": string,"published_at"?: string | null,"supersedes"?: string | null,"version"?: number,"xlsx_sha256": string,"xlsx_url": string
+                  }
+                  Update: {
+                    "footnotes"?: NonNullable<Json>,"id"?: string,"imported_at"?: string,"pdf_sha256"?: string | null,"pdf_url"?: string | null,"period_end"?: string,"period_start"?: string,"published_at"?: string | null,"supersedes"?: string | null,"version"?: number,"xlsx_sha256"?: string,"xlsx_url"?: string
                   }
                   Relationships: [
                     {
       foreignKeyName: "releases_supersedes_fkey"
       columns: ["supersedes"]
 isOneToOne: false
+      referencedRelation: "release_parliaments"
+      referencedColumns: ["release_id"]
+    },{
+      foreignKeyName: "releases_supersedes_fkey"
+      columns: ["supersedes"]
+isOneToOne: false
       referencedRelation: "releases"
       referencedColumns: ["id"]
     }
+                  ]
+                },"site_settings": {
+                  Row: {
+                    "id": boolean,"show_mp_photos": boolean,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: boolean,"show_mp_photos"?: boolean,"updated_at"?: string
+                  }
+                  Update: {
+                    "id"?: boolean,"show_mp_photos"?: boolean,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"source_checks": {
+                  Row: {
+                    "changed": boolean,"checked_at": string,"fingerprint": string | null,"id": number,"notified": boolean,"ok": boolean,"source": string,"summary": NonNullable<Json>
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "changed"?: boolean,"checked_at"?: string,"fingerprint"?: string | null,"id"?: never,"notified"?: boolean,"ok": boolean,"source": string,"summary"?: NonNullable<Json>
+                  }
+                  Update: {
+                    "changed"?: boolean,"checked_at"?: string,"fingerprint"?: string | null,"id"?: never,"notified"?: boolean,"ok"?: boolean,"source"?: string,"summary"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    
                   ]
                 },"submissions": {
                   Row: {
@@ -366,18 +470,96 @@ isOneToOne: false
                 }
           }
           Views: {
-            "mps_public": {
+            "expense_line_parliaments": {
                   Row: {
-                    "electorate": string | null,"full_name": string,"id": string,"party": string | null,"slug": string
+                    "expense_line_id": number,"mp_id": string,"parliaments": (number)[] | null,"release_id": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "expense_lines_mp_id_fkey"
+      columns: ["mp_id"]
+isOneToOne: false
+      referencedRelation: "mps"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "expense_lines_mp_id_fkey"
+      columns: ["mp_id"]
+isOneToOne: false
+      referencedRelation: "mps_public"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "expense_lines_mp_id_fkey"
+      columns: ["mp_id"]
+isOneToOne: false
+      referencedRelation: "response_status"
+      referencedColumns: ["mp_id"]
+    },{
+      foreignKeyName: "expense_lines_release_id_fkey"
+      columns: ["release_id"]
+isOneToOne: false
+      referencedRelation: "release_parliaments"
+      referencedColumns: ["release_id"]
+    },{
+      foreignKeyName: "expense_lines_release_id_fkey"
+      columns: ["release_id"]
+isOneToOne: false
+      referencedRelation: "releases"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"mp_terms_effective": {
+                  Row: {
+                    "effective_end": string | null,"election_method": string | null,"electorate": string | null,"ended_on": string | null,"flagged_at": string | null,"flagged_reason": string | null,"id": number,"manual_override": boolean,"mp_id": string,"override_note": string | null,"parliament_no": number,"party": string | null,"reason_for_leaving": string | null,"source": Database["public"]['Enums']["record_source"],"started_on": string,"status": Database["public"]['Enums']["term_status"],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                           "electorate"?: string | null,"full_name"?: string | null,"id"?: string | null,"party"?: string | null,"slug"?: string | null
+                           "effective_end"?: never,"election_method"?: string | null,"electorate"?: string | null,"ended_on"?: string | null,"flagged_at"?: string | null,"flagged_reason"?: string | null,"id"?: number | null,"manual_override"?: boolean | null,"mp_id"?: string | null,"override_note"?: string | null,"parliament_no"?: number | null,"party"?: string | null,"reason_for_leaving"?: string | null,"source"?: Database["public"]['Enums']["record_source"] | null,"started_on"?: string | null,"status"?: Database["public"]['Enums']["term_status"] | null,"updated_at"?: string | null
                          }
                         Update: {
-                           "electorate"?: string | null,"full_name"?: string | null,"id"?: string | null,"party"?: string | null,"slug"?: string | null
+                           "effective_end"?: never,"election_method"?: string | null,"electorate"?: string | null,"ended_on"?: string | null,"flagged_at"?: string | null,"flagged_reason"?: string | null,"id"?: number | null,"manual_override"?: boolean | null,"mp_id"?: string | null,"override_note"?: string | null,"parliament_no"?: number | null,"party"?: string | null,"reason_for_leaving"?: string | null,"source"?: Database["public"]['Enums']["record_source"] | null,"started_on"?: string | null,"status"?: Database["public"]['Enums']["term_status"] | null,"updated_at"?: string | null
                          }
                         Relationships: [
+                    {
+      foreignKeyName: "mp_terms_mp_id_fkey"
+      columns: ["mp_id"]
+isOneToOne: false
+      referencedRelation: "mps"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mp_terms_mp_id_fkey"
+      columns: ["mp_id"]
+isOneToOne: false
+      referencedRelation: "mps_public"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mp_terms_mp_id_fkey"
+      columns: ["mp_id"]
+isOneToOne: false
+      referencedRelation: "response_status"
+      referencedColumns: ["mp_id"]
+    }
+                  ]
+                },"mps_public": {
+                  Row: {
+                    "electorate": string | null,"full_name": string,"id": string,"party": string | null,"photo_url": string | null,"profile_url": string | null,"slug": string,"source": Database["public"]['Enums']["record_source"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "electorate"?: string | null,"full_name"?: string | null,"id"?: string | null,"party"?: string | null,"photo_url"?: never,"profile_url"?: string | null,"slug"?: string | null,"source"?: Database["public"]['Enums']["record_source"] | null
+                         }
+                        Update: {
+                           "electorate"?: string | null,"full_name"?: string | null,"id"?: string | null,"party"?: string | null,"photo_url"?: never,"profile_url"?: string | null,"slug"?: string | null,"source"?: Database["public"]['Enums']["record_source"] | null
+                         }
+                        Relationships: [
+                    
+                  ]
+                },"release_parliaments": {
+                  Row: {
+                    "parliaments": (number)[] | null,"release_id": string,"spans_election": boolean | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
                     
                   ]
                 },"response_status": {
@@ -402,7 +584,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "office_role": "mp"|"staff","submission_status": "draft"|"submitted"|"declined"
+            "expense_category": "accommodation_wellington"|"accommodation_other"|"travel_international"|"travel_domestic"|"vip_transport"|"inter_parliamentary","mp_identifier_kind": "name"|"cost_centre","office_role": "mp"|"staff","record_source": "member_terms"|"parliament_nz"|"release"|"manual","submission_status": "draft"|"submitted"|"declined","term_status": "elected"|"sworn_in"|"ended"|"flagged"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -522,7 +704,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "office_role": ["mp", "staff"],"submission_status": ["draft", "submitted", "declined"]
+            "expense_category": ["accommodation_wellington", "accommodation_other", "travel_international", "travel_domestic", "vip_transport", "inter_parliamentary"],"mp_identifier_kind": ["name", "cost_centre"],"office_role": ["mp", "staff"],"record_source": ["member_terms", "parliament_nz", "release", "manual"],"submission_status": ["draft", "submitted", "declined"],"term_status": ["elected", "sworn_in", "ended", "flagged"]
           }
         }
 } as const

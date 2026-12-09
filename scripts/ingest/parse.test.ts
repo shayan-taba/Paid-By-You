@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkPeriod,
+  findTitle,
   matchRows,
   normaliseName,
   parseDisclosure,
   splitFootnotes,
   toCents,
   type Cell,
+  type ExpenseRow,
 } from "./parse";
 
 // Same shape as a real release: title row, two-row merged header, lookup columns on the left,
@@ -158,5 +161,68 @@ describe("matchRows", () => {
       { mpId: "mp-z", kind: "name", value: "Tane, Aroha" },
     ]);
     expect(result.conflicts).toHaveLength(1);
+  });
+});
+
+describe("checkPeriod", () => {
+  it("accepts a matching title and URL", () => {
+    expect(
+      checkPeriod(
+        "Members Expense Disclosure - July to September 2026",
+        "2026-07-01",
+        "2026-09-30",
+      ),
+    ).toBeNull();
+    expect(
+      checkPeriod(
+        "https://www.parliament.nz/media/1/disclosure-of-members-expenses-from-1-july-to-30-september-2026-xlsx.xlsx",
+        "2026-07-01",
+        "2026-09-30",
+      ),
+    ).toBeNull();
+  });
+
+  it("flags a URL for a different quarter", () => {
+    const problem = checkPeriod(
+      "https://www.parliament.nz/media/9584/disclosure-of-members-expenses-from-1-april-to-30-june-2022-xlsx.xlsx",
+      "2026-07-01",
+      "2026-09-30",
+    );
+    expect(problem).toMatch(/year 2022/);
+    expect(problem).toMatch(/months april\/june/);
+  });
+
+  it("says nothing when the text has no dates", () => {
+    expect(checkPeriod("https://example.org/file.xlsx", "2026-07-01", "2026-09-30")).toBeNull();
+  });
+});
+
+describe("findTitle", () => {
+  it("finds the disclosure title above the header", () => {
+    expect(findTitle(sheet)).toBe("Members Expense Disclosure - July to September 2026");
+  });
+});
+
+describe("matchRows short-name fallback", () => {
+  const row = (reportedName: string) =>
+    ({ reportedName, rowNumber: 5, costCentre: null, displayName: null }) as unknown as ExpenseRow;
+
+  it("matches a full legal name to the printed name when only one MP fits", () => {
+    const r = matchRows(
+      [row("Sepuloni, Carmel")],
+      [{ mpId: "c", kind: "name", value: "sepuloni, carmel jean" }],
+    );
+    expect(r.matched.map((m) => m.mpId)).toEqual(["c"]);
+  });
+
+  it("refuses when two MPs share surname and first name", () => {
+    const r = matchRows(
+      [row("Lee, Sam")],
+      [
+        { mpId: "a", kind: "name", value: "lee, sam alan" },
+        { mpId: "b", kind: "name", value: "lee, sam bo" },
+      ],
+    );
+    expect(r.unmatched).toHaveLength(1);
   });
 });

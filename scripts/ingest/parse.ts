@@ -7,6 +7,9 @@
  *
  * Pure functions only, so they can be unit-tested without a file.
  */
+import { normaliseName, shortNameKey } from "../../src/lib/data/names";
+
+export { normaliseName };
 
 export type Cell = string | number | boolean | Date | null | undefined;
 
@@ -72,18 +75,6 @@ const norm = (v: Cell) =>
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
-
-/** Normalise a person's name for matching: no accents/macrons, no footnotes, tidy commas and spaces. */
-export function normaliseName(raw: string): string {
-  return raw
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .replace(/\(\d+\)/g, "")
-    .replace(/\s*,\s*/g, ", ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
-}
 
 /** Split "Brownlee, Gerry (1) (2)" into the clean name and footnote numbers. */
 export function splitFootnotes(raw: string): { name: string; footnotes: number[] } {
@@ -229,10 +220,20 @@ export type MpIdentity = { mpId: string; kind: "name" | "cost_centre"; value: st
 export function matchRows(rows: ExpenseRow[], identities: MpIdentity[]) {
   const byCostCentre = new Map<string, string>();
   const byName = new Map<string, string>();
+  const byShort = new Map<string, Set<string>>();
   for (const id of identities) {
     if (id.kind === "cost_centre") byCostCentre.set(id.value.trim(), id.mpId);
-    else byName.set(normaliseName(id.value), id.mpId);
+    else {
+      byName.set(normaliseName(id.value), id.mpId);
+      // Surname + first given name, for "Sepuloni, Carmel" vs "Sepuloni, Carmel Jean".
+      const key = shortNameKey(id.value);
+      if (key) byShort.set(key, (byShort.get(key) ?? new Set()).add(id.mpId));
+    }
   }
+  const viaShort = (name: string) => {
+    const hits = byShort.get(shortNameKey(name) ?? "");
+    return hits?.size === 1 ? [...hits][0] : undefined;
+  };
   const matched: { row: ExpenseRow; mpId: string }[] = [];
   const unmatched: ExpenseRow[] = [];
   const conflicts: string[] = [];
@@ -240,7 +241,8 @@ export function matchRows(rows: ExpenseRow[], identities: MpIdentity[]) {
     const viaCc = row.costCentre ? byCostCentre.get(row.costCentre) : undefined;
     const viaName =
       byName.get(normaliseName(row.reportedName)) ??
-      (row.displayName ? byName.get(normaliseName(row.displayName)) : undefined);
+      (row.displayName ? byName.get(normaliseName(row.displayName)) : undefined) ??
+      viaShort(row.reportedName);
     if (viaCc && viaName && viaCc !== viaName) {
       conflicts.push(
         `Row ${row.rowNumber} ${row.reportedName}: cost centre and name point to different MPs`,
@@ -252,4 +254,54 @@ export function matchRows(rows: ExpenseRow[], identities: MpIdentity[]) {
     else unmatched.push(row);
   }
   return { matched, unmatched, conflicts };
+}
+
+const MONTHS = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+];
+
+/**
+ * Check that a title or URL mentioning months/years agrees with the --from/--to period.
+ * Returns a problem description, or null when it agrees or says nothing checkable.
+ */
+export function checkPeriod(text: string, from: string, to: string): string | null {
+  const t = decodeURIComponent(text).toLowerCase();
+  const start = new Date(`${from}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
+  const problems: string[] = [];
+
+  const years = [...t.matchAll(/(?<!\d)(20\d{2})(?!\d)/g)].map((m) => Number(m[1]));
+  const wantedYears = [start.getUTCFullYear(), end.getUTCFullYear()];
+  if (years.length && !years.some((y) => wantedYears.includes(y))) {
+    problems.push(`year ${years.join("/")} instead of ${[...new Set(wantedYears)].join("/")}`);
+  }
+
+  const months = MONTHS.filter((m) => new RegExp(`(?<![a-z])${m}(?![a-z])`).test(t));
+  const wantedStart = MONTHS[start.getUTCMonth()]!;
+  const wantedEnd = MONTHS[end.getUTCMonth()]!;
+  if (months.length && !(months.includes(wantedStart) && months.includes(wantedEnd))) {
+    problems.push(`months ${months.join("/")} instead of ${wantedStart} to ${wantedEnd}`);
+  }
+
+  return problems.length ? problems.join("; ") : null;
+}
+
+/** First non-empty text cell above the header, e.g. "Members Expense Disclosure - July to September 2026". */
+export function findTitle(rows: Cell[][]): string | null {
+  for (const r of rows.slice(0, 10)) {
+    const cell = r.find((c) => typeof c === "string" && /disclosure/i.test(c));
+    if (cell) return String(cell);
+  }
+  return null;
 }

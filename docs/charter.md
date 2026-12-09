@@ -1,6 +1,6 @@
 # NZ MP Expenses & Voluntary Disclosure: Charter and User Stories
 
-Dec 8, 2026
+Dec 8, 2026 · Savvy
 
 ## Project charter
 
@@ -56,12 +56,12 @@ The first public release needs 11 Must stories. A plain-email pilot with 10 MPs 
 | M1 | MP / staff | Must | As an MP's office, I want each quarter's questions sent to my official address with my own figures filled in, so answering is quick. | Sent to the MP's parliament.govt.nz address; shows that MP's figures; 3 to 5 questions; 21-day deadline stated. |
 | M2 | MP / staff | Must | As an MP's office, I want to see and correct my page before it is published, so I am not misrepresented. | Preview link sent at least 7 days before publishing; a disputed figure is marked "disputed by MP" until resolved. |
 | M3 | MP / staff | Must | As an MP's office, I want to answer by replying to the email if I prefer not to use the form, so I need no new account. | Reply from the official address is accepted; admin maps it to the questions; MP gets a confirmation. |
-| M4 | MP / staff | Must | As an MP's office, I want an online form with structured fields, so answers are consistent and quick. | Magic-link sign-in sent to the official address; fields per question (choice, number, short text); save draft; submit. |
+| M4 | MP / staff | Must | As an MP's office, I want an online form with structured fields, so answers are consistent and quick. | Sign-in with a 6-digit email code sent to the official or delegated address (ADR-003); fields per question (choice, number, short text); save draft; submit. |
 | M5 | MP / staff | Should | As an MP's office, I want to edit a published answer, so I can fix mistakes. | Edit creates a new version; earlier version stays visible in the history. |
 | M6 | MP / staff | Could | As an MP, I want to delegate answering to a named staffer. | MP approves the staffer once; answers show "submitted by the MP's office". |
 | M7 | MP / staff | Won't (v1) | As an MP, I want to answer free-text questions from the public. | Not in v1: overlaps abgeordnetenwatch-style Q&A and raises moderation load. |
 | A1 | Admin | Must | As admin, I want to import each official release and check it, so published data is accurate. | Import from the released file; per-MP totals reconcile to the published total; diff against the previous quarter shown before publish. |
-| A2 | Admin | Must | As admin, I want to confirm an answer really came from the MP's office, so the site cannot be used to impersonate MPs. | Only answers from the official address or its magic link are accepted; admin approves before publish. |
+| A2 | Admin | Must | As admin, I want to confirm an answer really came from the MP's office, so the site cannot be used to impersonate MPs. | Only answers from the official address, a delegated staff address, or a session signed in with an email code are accepted; admin approves before publish. |
 | A3 | Admin | Must | As admin, I want to send the quarter's questions and reminders to all MPs in one action. | One action sends to all current MPs; reminder at day 14; every send logged. |
 | A4 | Admin | Should | As admin, I want to moderate answers before publishing, so I avoid legal and privacy problems. | Can hold an answer that names family members or third parties, or reveals locations; MP is told why. |
 | A5 | Admin | Won't (v1) | As admin, I want to score or rate MPs. | Not in v1: the site reports figures and answers, not judgements. |
@@ -79,4 +79,4 @@ The biggest unknown is whether MPs will answer at all, so test that before build
 
 Settled in the Decision log: the question set (ADR-001), how answers are collected (ADR-002), MP sign-in (ADR-003), which MPs are tracked (ADR-004), retention (ADR-005), response timing and how "declined" is recorded (ADR-006), site pages (ADR-007) and analysis scope (ADR-008).
 
-Decisions on the question set, response collection and MP sign-in are recorded in the [Decision log](https://claude.ai/artifact/Cg3ZideHQXEpmBTHoL83PF).
+Decisions are recorded in the [Decision log](adr-001-010.md) ([online version](https://claude.ai/artifact/Cg3ZideHQXEpmBTHoL83PF)).

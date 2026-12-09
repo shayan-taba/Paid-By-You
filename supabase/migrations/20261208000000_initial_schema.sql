@@ -30,15 +30,38 @@ create table public.mps (
   party text,
   electorate text,            -- null for list MPs
   official_email text unique, -- parliament.govt.nz address; never shown publicly
+  member_id text unique,      -- MemberID used on data.govt.nz, when known
   created_at timestamptz not null default now()
 );
 
-create table public.mp_terms (
+-- How each MP appears in releases (ADR-013). Releases print names inconsistently
+-- (stray spaces, macrons, footnote markers), so matching uses known variants and the
+-- cost-centre code, never an exact name.
+create type public.mp_identifier_kind as enum ('name', 'cost_centre');
+
+create table public.mp_identifiers (
+  id bigint generated always as identity primary key,
   mp_id uuid not null references public.mps (id),
-  parliament_no smallint not null check (parliament_no >= 54),
-  started_on date not null,
-  ended_on date,
-  primary key (mp_id, parliament_no)
+  kind public.mp_identifier_kind not null,
+  value text not null,        -- names stored normalised: lower case, no macrons, ", " separator
+  first_seen_release uuid,    -- set by the importer
+  created_at timestamptz not null default now(),
+  unique (kind, value)
+);
+
+-- One row per term, from the data.govt.nz Member Terms file. An MP can have more than
+-- one term in a Parliament (for example a list seat, then a by-election).
+create table public.mp_terms (
+  id bigint generated always as identity primary key,
+  mp_id uuid not null references public.mps (id),
+  parliament_no smallint not null,
+  party text,
+  electorate text,            -- null for list MPs
+  election_method text,
+  started_on date not null,   -- Date_Elected
+  ended_on date,              -- Date_Vacated; null while sitting
+  reason_for_leaving text,
+  unique (mp_id, parliament_no, started_on)
 );
 
 -- Public view that hides official_email.
@@ -48,6 +71,7 @@ as select id, slug, full_name, party, electorate from public.mps;
 
 -- ---------------------------------------------------------------------------
 -- Official releases and expense lines (ADR-009)
+-- The xlsx is the data source; the PDF is archived and hashed alongside it.
 -- Releases are versioned. A correction is a new release version, never an update.
 -- ---------------------------------------------------------------------------
 
@@ -56,23 +80,76 @@ create table public.releases (
   period_start date not null,
   period_end date not null,
   version smallint not null default 1,
-  source_url text not null,
-  source_sha256 text not null check (source_sha256 ~ '^[0-9a-f]{64}$'),
+  xlsx_url text not null,
+  xlsx_sha256 text not null check (xlsx_sha256 ~ '^[0-9a-f]{64}$'),
+  pdf_url text,
+  pdf_sha256 text check (pdf_sha256 ~ '^[0-9a-f]{64}$'),
+  footnotes jsonb not null default '{}'::jsonb, -- {"1": "The Speaker, ..."} as printed
   imported_at timestamptz not null default now(),
   published_at timestamptz,
   supersedes uuid references public.releases (id),
   unique (period_start, period_end, version)
 );
 
+alter table public.mp_identifiers
+  add constraint mp_identifiers_first_seen_release_fkey
+  foreign key (first_seen_release) references public.releases (id);
+
+create type public.expense_category as enum (
+  'accommodation_wellington',
+  'accommodation_other',
+  'travel_international',
+  'travel_domestic',
+  'vip_transport',
+  'inter_parliamentary'
+);
+
 create table public.expense_lines (
   id bigint generated always as identity primary key,
   release_id uuid not null references public.releases (id),
   mp_id uuid not null references public.mps (id),
-  category text not null,
-  amount_cents bigint not null,
-  source_page smallint,       -- page in the source PDF, for traceability
+  category public.expense_category not null,
+  amount_cents bigint not null,       -- negative values are credits, as printed
+  reported_party text not null,       -- party as printed in this release
+  reported_name text not null,        -- name as printed, footnote markers removed
+  footnotes smallint[] not null default '{}',
+  source_row smallint not null,       -- row in the xlsx, for traceability
   unique (release_id, mp_id, category)
 );
+
+-- Expenses belong to an MP and a quarter, not to a Parliament. Which Parliament(s) a line
+-- relates to is derived from the MP's terms that overlap the release period. A quarter that
+-- spans an election overlaps two terms and cannot be split, because each release gives one
+-- figure per MP per quarter.
+create view public.expense_line_parliaments
+with (security_invoker = true)
+as
+select l.id as expense_line_id,
+       l.mp_id,
+       l.release_id,
+       array_agg(distinct t.parliament_no order by t.parliament_no)
+         filter (where t.parliament_no is not null) as parliaments
+from public.expense_lines l
+join public.releases r on r.id = l.release_id
+left join public.mp_terms t
+  on t.mp_id = l.mp_id
+ and t.started_on <= r.period_end
+ and coalesce(t.ended_on, 'infinity'::date) >= r.period_start
+group by l.id, l.mp_id, l.release_id;
+
+-- Parliaments a release period touches, across all MPs. More than one means the quarter
+-- spans an election, which the site and method notes must say.
+create view public.release_parliaments
+with (security_invoker = true)
+as
+select r.id as release_id,
+       array_agg(distinct t.parliament_no order by t.parliament_no) as parliaments,
+       count(distinct t.parliament_no) > 1 as spans_election
+from public.releases r
+join public.mp_terms t
+  on t.started_on <= r.period_end
+ and coalesce(t.ended_on, 'infinity'::date) >= r.period_start
+group by r.id;
 
 -- ---------------------------------------------------------------------------
 -- Quarters, question sets, invitations (ADR-001, ADR-003, ADR-006)
@@ -258,6 +335,7 @@ for each row execute function public.lock_submitted();
 
 alter table public.mps enable row level security;
 alter table public.mp_terms enable row level security;
+alter table public.mp_identifiers enable row level security;
 alter table public.releases enable row level security;
 alter table public.expense_lines enable row level security;
 alter table public.question_sets enable row level security;
@@ -273,10 +351,12 @@ revoke select on public.mps from anon;
 grant select (id, slug, full_name, party, electorate) on public.mps to anon;
 grant select on public.mps_public to anon, authenticated;
 grant select on public.response_status to anon, authenticated;
+grant select on public.expense_line_parliaments, public.release_parliaments to anon, authenticated;
 
 -- Public reads
 create policy "public reads MPs" on public.mps for select using (true);
 create policy "public reads terms" on public.mp_terms for select using (true);
+create policy "admin reads identifiers" on public.mp_identifiers for select using (public.is_admin());
 create policy "public reads published releases" on public.releases
   for select using (published_at is not null or public.is_admin());
 create policy "public reads lines of published releases" on public.expense_lines
@@ -321,6 +401,8 @@ create policy "admin writes mps" on public.mps for all
   using (public.is_admin()) with check (public.is_admin());
 create policy "admin writes terms" on public.mp_terms for all
   using (public.is_admin()) with check (public.is_admin());
+create policy "admin writes identifiers" on public.mp_identifiers for all
+  using (public.is_admin()) with check (public.is_admin());
 create policy "admin writes releases" on public.releases for all
   using (public.is_admin()) with check (public.is_admin());
 create policy "admin inserts lines" on public.expense_lines for insert
@@ -339,5 +421,7 @@ create policy "office or admin withdraws" on public.answer_withdrawals for inser
   );
 
 create index on public.expense_lines (mp_id);
+create index on public.mp_identifiers (mp_id);
+create index on public.mp_terms (mp_id, started_on);
 create index on public.published_answers (mp_id, quarter_id);
 create index on public.submissions (quarter_id);
