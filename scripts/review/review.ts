@@ -3,7 +3,8 @@
  *
  *   pnpm review                              what's waiting, grouped by batch
  *   pnpm review list --batch "parliament 55" [--kind loose_match]
- *   pnpm review show 12
+ *   pnpm review show 12                      one item in full, with candidate MPs
+ *   pnpm review find "allan"                 MPs by name, with slugs for --pick
  *   pnpm review accept 12 13 14              accept items
  *   pnpm review accept 15 --pick carmel-sepuloni
  *   pnpm review accept 16 --ended-on 2026-11-07 --reason Defeated
@@ -11,6 +12,8 @@
  *   pnpm review reject 17 --note "different person"
  *   pnpm review export --batch backfill      CSV to fill in, for big one-off batches
  *   pnpm review import data/review-backfill.csv
+ *   pnpm review accept 18 --map-to travel                      an unknown expense column
+ *   pnpm review accept 19 --map-to ignore
  *
  * Some decisions take effect straight away (ending a term, adding a name variant). Others
  * (links, loose matches, picks, release warnings) are applied by the next run of the
@@ -19,6 +22,16 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { INFO_KINDS, type ReviewKind } from "../../src/lib/data/review";
+import {
+  COLUMN_ROLES,
+  EXPENSE_GROUPS,
+  keyFromLabel,
+  nameFromLabel,
+  type ColumnMapping,
+  type ExpenseSource,
+} from "../../src/lib/data/expense-columns";
+import { addMapping, MAPPINGS_FILE } from "../ingest/columns";
+import { surnameCandidates } from "../../src/lib/data/names";
 import { parseCsv } from "../ingest/members";
 import { createScriptClient, describeError } from "../lib/db";
 
@@ -34,6 +47,10 @@ const { values: opts, positionals } = parseArgs({
     note: { type: "string" },
     out: { type: "string" },
     "include-closed": { type: "boolean", default: false },
+    "map-to": { type: "string" },
+    key: { type: "string" },
+    name: { type: "string" },
+    "not-in-total": { type: "boolean", default: false },
   },
 });
 
@@ -66,6 +83,9 @@ const ACCEPT_MEANS: Record<ReviewKind, string> = {
   unmatched_release_name:
     "add this name to the MP given with --pick now, then re-run the release import",
   release_warning: "let the next --commit of this release go ahead despite the warning",
+  unknown_column:
+    `add the column to config/expense-columns.json (needs --map-to: one of ` +
+    `${[...EXPENSE_GROUPS, ...COLUMN_ROLES].join(", ")}; optional --key, --name, --not-in-total)`,
   check_failed: "acknowledge",
 };
 const REJECT_MEANS: Partial<Record<ReviewKind, string>> = {
@@ -76,16 +96,73 @@ const REJECT_MEANS: Partial<Record<ReviewKind, string>> = {
   departure: "false alarm: the term goes back to sitting",
   unmatched_release_name: "a genuinely new MP: the release import creates a provisional record",
   release_warning: "don't import this release version",
+  unknown_column: "nothing is added; the release can't be imported until the column is mapped",
 };
 
 const SELECT =
   "id, kind, batch, source, status, title, detail, mp_id, candidate_mp_ids, payload, created_at";
 
-async function slugsFor(ids: string[]) {
-  if (!ids.length) return new Map<string, string>();
-  const { data, error } = await db.from("mps").select("id, slug").in("id", ids);
+type MpLabel = { slug: string; full_name: string; party: string | null };
+
+async function mpsById(ids: string[]) {
+  if (!ids.length) return new Map<string, MpLabel>();
+  const { data, error } = await db.from("mps").select("id, slug, full_name, party").in("id", ids);
   if (error) throw error;
-  return new Map(data.map((m) => [m.id as string, m.slug as string]));
+  return new Map(data.map((m) => [m.id as string, m as unknown as MpLabel]));
+}
+async function slugsFor(ids: string[]) {
+  return new Map([...(await mpsById(ids))].map(([id, m]) => [id, m.slug]));
+}
+const label = (m: MpLabel | undefined, id: string) =>
+  m ? `${m.slug}  (${m.full_name}${m.party ? `, ${m.party}` : ""})` : id;
+
+let allNames: { mpId: string; value: string }[] | null = null;
+/** Candidates for an unmatched name, worked out now if the item doesn't carry any. */
+async function candidatesOf(i: Item): Promise<string[]> {
+  if (i.candidate_mp_ids.length || i.kind !== "unmatched_release_name") return i.candidate_mp_ids;
+  if (!allNames) {
+    allNames = [];
+    for (let page = 0; ; page++) {
+      const { data, error } = await db
+        .from("mp_identifiers")
+        .select("mp_id, value")
+        .eq("kind", "name")
+        .range(page * 1000, page * 1000 + 999);
+      if (error) throw error;
+      allNames.push(...data.map((d) => ({ mpId: d.mp_id as string, value: d.value as string })));
+      if (data.length < 1000) break;
+    }
+  }
+  return surnameCandidates(String(i.payload.name ?? i.title), allNames);
+}
+
+async function describe(items: Item[], full: boolean) {
+  const cands = new Map<number, string[]>();
+  for (const i of items) cands.set(i.id, await candidatesOf(i));
+  const mps = await mpsById(
+    items.flatMap((i) => [i.mp_id, ...cands.get(i.id)!].filter(Boolean) as string[]),
+  );
+  for (const i of items) {
+    console.log(
+      `#${i.id}  [${i.kind}]  ${i.title}` + (i.status !== "open" ? `  (${i.status})` : ""),
+    );
+    if (i.mp_id) console.log(`        MP: ${label(mps.get(i.mp_id), i.mp_id)}`);
+    const c = cands.get(i.id)!;
+    if (c.length) {
+      console.log("        candidates (use with --pick):");
+      for (const id of c) console.log(`          ${label(mps.get(id), id)}`);
+    } else if (i.kind === "unmatched_release_name") {
+      console.log('        no candidates: find the MP with  pnpm review find "<part of name>"');
+    }
+    if (i.detail && (full || ["release_warning", "unknown_column"].includes(i.kind))) {
+      const lines = i.detail.split("\n");
+      const shown = full ? lines : lines.slice(0, 12);
+      for (const l of shown) console.log(`        ${l}`);
+      if (shown.length < lines.length) {
+        console.log(`        ... ${lines.length - shown.length} more: pnpm review show ${i.id}`);
+      }
+    }
+  }
 }
 
 async function load(ids: number[]): Promise<Item[]> {
@@ -128,36 +205,34 @@ async function summary() {
 
 async function list() {
   const items = await query();
-  const slugs = await slugsFor(
-    items.flatMap((i) => [i.mp_id, ...i.candidate_mp_ids].filter(Boolean) as string[]),
-  );
-  for (const i of items) {
-    const cands = i.candidate_mp_ids.map((c) => slugs.get(c) ?? c).join(", ");
-    console.log(
-      `#${i.id}  [${i.kind}]  ${i.title}` +
-        (cands ? `\n        candidates: ${cands}` : "") +
-        (i.status !== "open" ? `  (${i.status})` : ""),
-    );
-  }
+  await describe(items, false);
   console.log(`\n${items.length} item${items.length === 1 ? "" : "s"}.`);
 }
 
 async function show(id: number) {
   const [i] = await load([id]);
-  const slugs = await slugsFor([i!.mp_id, ...i!.candidate_mp_ids].filter(Boolean) as string[]);
-  console.log(`#${i!.id}  ${i!.kind}  (${i!.status})  batch: ${i!.batch}  source: ${i!.source}`);
-  console.log(i!.title);
-  if (i!.detail) console.log(`\n${i!.detail}`);
-  if (i!.mp_id) console.log(`\nMP: ${slugs.get(i!.mp_id)}`);
-  if (i!.candidate_mp_ids.length) {
-    console.log(`Candidates: ${i!.candidate_mp_ids.map((c) => slugs.get(c)).join(", ")}`);
-  }
+  console.log(`batch: ${i!.batch}  source: ${i!.source}`);
+  await describe([i!], true);
   console.log(`\nAccept: ${ACCEPT_MEANS[i!.kind]}`);
   if (REJECT_MEANS[i!.kind]) console.log(`Reject: ${REJECT_MEANS[i!.kind]}`);
 }
 
+/** MPs whose name contains the text, with slugs for --pick. */
+async function find(text: string) {
+  const { data, error } = await db
+    .from("mps")
+    .select("slug, full_name, party")
+    .ilike("full_name", `%${text.replace(/[%_]/g, "")}%`)
+    .order("full_name")
+    .limit(30);
+  if (error) throw error;
+  if (!data.length) return console.log(`No MP's name contains "${text}".`);
+  for (const m of data) console.log(label(m as unknown as MpLabel, ""));
+}
+
 type Choice = {
   action: "accept" | "reject";
+  mapTo?: string;
   pick?: string;
   endedOn?: string;
   reason?: string;
@@ -194,6 +269,33 @@ async function decide(item: Item, c: Choice) {
           .insert({ mp_id: pickId, kind: "name", value: String(item.payload.name) });
         if (error) throw error;
         decision = { pick: pickId };
+        appliedNow = true;
+        break;
+      }
+      case "unknown_column": {
+        const p = item.payload as { source: ExpenseSource; label: string };
+        const to = c.mapTo ?? "";
+        let entry: ColumnMapping;
+        if ((COLUMN_ROLES as readonly string[]).includes(to)) {
+          entry = { source: p.source, label: p.label, role: to as (typeof COLUMN_ROLES)[number] };
+        } else if ((EXPENSE_GROUPS as readonly string[]).includes(to)) {
+          const group = to as (typeof EXPENSE_GROUPS)[number];
+          entry = {
+            source: p.source,
+            label: p.label,
+            key: opts.key ?? keyFromLabel(p.label),
+            group,
+            name: opts.name ?? nameFromLabel(p.label),
+            inTotal: !opts["not-in-total"] && group !== "total" && group !== "reported_separately",
+          };
+        } else {
+          throw new Error(
+            `#${item.id}: accept needs --map-to, one of ${[...EXPENSE_GROUPS, ...COLUMN_ROLES].join(", ")}`,
+          );
+        }
+        await addMapping(entry);
+        console.log(`#${item.id}: added to ${MAPPINGS_FILE}: ${JSON.stringify(entry)}`);
+        decision = entry as unknown as Record<string, unknown>;
         appliedNow = true;
         break;
       }
@@ -260,6 +362,7 @@ async function decideMany(action: Choice["action"]) {
   for (const item of items) {
     await decide(item, {
       action,
+      mapTo: opts["map-to"],
       pick: opts.pick,
       endedOn: opts["ended-on"],
       reason: opts.reason,
@@ -355,6 +458,9 @@ async function main() {
       return list();
     case "show":
       return show(Number(positionals[1]));
+    case "find":
+      if (!positionals[1]) throw new Error('Give part of a name: pnpm review find "allan"');
+      return find(positionals.slice(1).join(" "));
     case "accept":
     case "reject":
       return decideMany(command);

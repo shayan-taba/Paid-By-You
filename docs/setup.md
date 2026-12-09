@@ -118,6 +118,8 @@ Photos on parliament.nz are excluded from Parliament's CC BY licence, so only ea
 
 ## Review queue
 
+For what to run in each situation and how to decide each kind of item, see [data-runbook.md](data-runbook.md).
+
 Anything an importer or check shouldn't decide on its own goes into one queue, the `review_items` table. Nothing waits in separate files. Each item says where it came from, which batch (run) it belongs to, what was seen, and what accepting or rejecting it does.
 
 ```bash
@@ -136,7 +138,7 @@ Ending a term and adding a name variant happen as soon as you accept. Links, loo
 
 | When | Batch | Typical items | How to clear them |
 | --- | --- | --- | --- |
-| Every quarter: release import | `release <start date>` | Names that match no MP, totals warnings | `pnpm review list --batch "release 2026-07-01"`, then a `--pick` or reject for each. Usually 0 to 3 items. |
+| Every quarter: release imports | `parliament <start date>`, `executive <start date>` | Names that match no MP, totals warnings, a new column | `pnpm review list --batch "parliament 2026-07-01"`, then `--pick`, `--map-to` or reject for each. Usually 0 to 3 items. |
 | Weekly check | `weekly` | MP left the page, new MP on the page, party or electorate changed, a check failing | The weekly email lists them. Accept with `--ended-on` once a departure is confirmed. |
 | New Member Terms CSV | `member terms <file>` | Suggested links for provisional MPs | `pnpm review list --batch "member terms ..."`, then accept or reject. |
 | New Parliament | `parliament <n>` | Loose matches (middle names, name changes), ambiguous names, new MPs, MPs not returned | Usually dozens of items: use the CSV export below. |
@@ -183,26 +185,67 @@ If the PC is off for a while, run `pnpm job:weekly` from the laptop with the sam
 
 ## Importing a quarterly release
 
-Download the release's xlsx and PDF from data.govt.nz into `data/` (ignored by git), then:
+Step-by-step commands and review decisions are in [data-runbook.md](data-runbook.md).
+
+There are two releases each quarter, and the same command reads both:
+
+- Parliamentary Service's "Members Expense Disclosure", from parliament.nz or data.govt.nz.
+- DIA's "Members of the Executive Expenses", from dia.govt.nz (ADR-016).
+
+Save the downloads, under any names, into `data/parliamentary-disclosure/` and `data/ministerial-disclosure/`. Git ignores both. The importer works out which release a file is from its header, and the quarter from its title, so files never need renaming.
+
+**A whole folder at once.** This is the usual way, for the backfill and for each new quarter:
 
 ```bash
-pnpm ingest --xlsx data/2026Q3.xlsx --xlsx-url <xlsx link> \
-  --pdf data/2026Q3.pdf --pdf-url <pdf link> \
-  --from 2026-07-01 --to 2026-09-30
+pnpm ingest --dir data/parliamentary-disclosure
+pnpm ingest --dir data/parliamentary-disclosure --commit
 ```
 
-This is a dry run. It prints any warnings (totals that don't add up, unknown columns) and writes `data/2026Q3.xlsx.review.csv`. Check the CSV against the PDF, then run the same command with `--commit` to save an unpublished release version. `SUPABASE_SECRET_KEY` must be set in `.env.local`.
+It reads every xlsx, oldest quarter first, and prints one line per file. On `--commit`:
 
-If a name can't be matched to an MP, the import stops and lists it. First make sure the latest Member Terms file is imported. For a known MP printed a new way, add the variant:
+- A file already imported (same SHA-256) is skipped.
+- A file that stops for review doesn't stop the others.
+- Two different files for the same quarter are both skipped until you keep only one. A correction is imported on its own with `--xlsx`.
 
-```sql
-insert into mp_identifiers (mp_id, kind, value)
-select id, 'name', 'smith, jane' from mps where slug = 'jane-smith';
+Source links are optional at import. To add them, put a `sources.csv` in the folder with the columns `file,xlsx_url,pdf_url,from,to`, then run the same `--commit` again. `from` and `to` (YYYY-MM-DD) are only for a file whose title can't be read; a title with a misspelt month is read but raised for review. It fills in links on releases already imported. A release can't be published without its xlsx link.
+
+**One file:**
+
+```bash
+pnpm ingest --xlsx data/parliamentary-disclosure/<file>.xlsx
 ```
 
-For MPs who are genuinely new and in neither the Member Terms file nor the parliament.nz import, re-run with `--add-missing-mps`, then check the created MPs' names and slugs. They are created as provisional records (`source = release`) and linked later with `import:members --accept-links`.
+This is a dry run. It prints:
 
-A quarter that spans an election (for example October to December 2026) is linked to both Parliaments. Each MP's figure for it can't be split, and the site says so.
+- the source and quarter;
+- every column, with what it maps to;
+- any warnings, such as totals that don't add up;
+- any column that isn't mapped.
+
+It also writes a `<file>.xlsx.review.csv` next to the file. Check it against the PDF, then save an unpublished release version:
+
+```bash
+pnpm ingest --xlsx data/parliamentary-disclosure/<file>.xlsx --xlsx-url "https://..." --commit
+```
+
+`--pdf` and `--pdf-url` are optional. `--from` and `--to` are only needed if the title doesn't name the quarter, and if you give them they're checked against the title.
+
+**When something isn't recognised, the commit stops and puts it in the review queue** under the batch `parliament 2026-07-01` or `executive 2026-07-01`:
+
+| What | How to clear it |
+| --- | --- |
+| Unknown column | `pnpm review accept <id> --map-to travel` adds it to `config/expense-columns.json`. Groups: `accommodation_wellington`, `accommodation_other`, `travel`, `total`, `reported_separately`. Roles: `party`, `member`, `cost_centre`, `display_name`, `ignore`. Optional: `--key`, `--name`, and `--not-in-total`. Editing the file by hand works too. Commit the file change to git. |
+| Name that matches no MP | `pnpm review accept <id> --pick <slug>` if it's a known MP, or reject it if it's a genuinely new MP. |
+| Totals that don't add up, or a title for another quarter | Check the file, then accept to let this exact file through, or reject. |
+
+After deciding, run the same `--commit` command again.
+
+A quarter that spans an election, such as October to December 2023 or 2026, gives one figure per MP that can't be split. Each figure is linked to the Parliaments its MP sat in during the quarter, using the term dates (the `expense_line_parliaments` view):
+
+- **An MP who left at the election** is linked to the old Parliament only, so their spending never appears under the new one.
+- **An MP elected for the first time** is linked to the new Parliament only.
+- **A returning MP** is linked to both, and `spans_election` is true, so the site labels the figure as covering both.
+- **An MP with no term overlapping the quarter** stops the import with a review item. Accepting it saves the figure with no Parliament, and the site shows it as costs processed after the MP left. The October to December 2023 release also lists MPs from the 53rd Parliament who weren't re-elected. Import the Member Terms file with `--since 53` before importing it. Otherwise about 35 names will come up as unmatched.
 
 ## Deploying
 
