@@ -8,16 +8,16 @@ What New Zealand MPs spend, and what they say about it. Official expense figures
 
 ## Common commands
 
-| Command                                           | What it does                                |
-| ------------------------------------------------- | ------------------------------------------- |
-| `pnpm dev`                                        | Run the app at http://localhost:3000        |
-| `pnpm db:start` / `pnpm db:stop`                  | Start or stop local Supabase (needs Docker) |
-| `pnpm db:reset`                                   | Re-apply migrations and seed data           |
-| `pnpm db:test`                                    | Database tests (access rules, immutability) |
-| `pnpm db:types`                                   | Regenerate database types                   |
-| `pnpm lint` / `pnpm typecheck` / `pnpm test`      | Static checks and unit tests                |
-| `pnpm test:e2e`                                   | Browser tests with accessibility checks     |
-| `pnpm ingest -- --file … --url … --from … --to …` | Dry-run import of an official release       |
+| Command                                             | What it does                                                   |
+| --------------------------------------------------- | -------------------------------------------------------------- |
+| `pnpm dev`                                          | Run the app at http://localhost:3000                           |
+| `pnpm db:start` / `pnpm db:stop`                    | Start or stop local Supabase (needs OrbStack or Docker)        |
+| `pnpm db:reset`                                     | Re-apply migrations and seed data                              |
+| `pnpm db:test`                                      | Database tests (access rules, immutability)                    |
+| `pnpm db:types`                                     | Regenerate database types                                      |
+| `pnpm lint` / `pnpm typecheck` / `pnpm test`        | Static checks and unit tests                                   |
+| `pnpm test:e2e`                                     | Browser tests with accessibility checks                        |
+| `pnpm ingest --xlsx … --xlsx-url … --from … --to …` | Dry-run import of a quarterly release (add `--commit` to save) |
 
 ## Stack
 
@@ -26,6 +26,10 @@ Next.js 16.5 · React 19.3 · TypeScript 7 (6 kept for tooling) · MUI v9 + Tail
 ## Data
 
 Expense figures come from the Parliamentary Service's quarterly disclosures published on data.govt.nz. Each figure on the site links to its source release. Figures are reused under the licence stated on each release.
+
+## Security
+
+To report a vulnerability, use **Report a vulnerability** on this repository's Security tab rather than opening a public issue.
 
 ## Licence
 
