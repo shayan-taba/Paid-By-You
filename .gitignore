@@ -164,6 +164,11 @@ next-env.d.ts
 *.tsbuildinfo
 .vercel
 
+# Env files: never commit real values. .env.example is safe and committed.
+.env
+.env.*
+!.env.example
+
 # Testing
 /coverage
 /playwright-report
@@ -171,6 +176,7 @@ next-env.d.ts
 /blob-report
 
 # Supabase local state
+supabase/.temp
 supabase/.branches
 
 # Ingestion working files (downloaded PDFs, review CSVs)

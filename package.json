@@ -18,8 +18,12 @@
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",
     "db:types": "supabase gen types typescript --local > src/types/database.ts",
-    "ingest": "tsx scripts/ingest/ingest-release.ts",
-    "prepare": "husky"
+    "ingest": "tsx --env-file-if-exists=.env.local scripts/ingest/ingest-release.ts",
+    "import:members": "tsx --env-file-if-exists=.env.local scripts/ingest/import-members.ts",
+    "prepare": "husky",
+    "mps:import-current": "tsx --env-file-if-exists=.env.local scripts/mps/import-current-mps.ts",
+    "job:weekly": "tsx --env-file-if-exists=.env.local scripts/jobs/weekly.ts",
+    "review": "tsx --env-file-if-exists=.env.local scripts/review/review.ts"
   },
   "dependencies": {
     "@emotion/cache": "^11.14.0",
@@ -45,6 +49,7 @@
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
@@ -59,14 +64,14 @@
     "lint-staged": "^17.7.0",
     "prettier": "^3.10.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
+    "read-excel-file": "^9.3.25",
     "supabase": "^3.5.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "unpdf": "^3.0.0",
     "vitest": "^5.1.2"
   },
-  "packageManager": "pnpm@12.28.0",
+  "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": ">=24 <27"
   },

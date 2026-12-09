@@ -12,10 +12,13 @@
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { createClient } from "@supabase/supabase-js";
+import { createScriptClient, describeError } from "../lib/db";
+import { markApplied, pendingDecisions, raiseReviewItems } from "../../src/lib/data/review";
 import readXlsxFile from "read-excel-file/node";
 import {
   CATEGORIES,
+  checkPeriod,
+  findTitle,
   matchRows,
   normaliseName,
   parseDisclosure,
@@ -51,12 +54,12 @@ const slugify = (s: string) =>
 const firstLast = (row: ExpenseRow) =>
   row.displayName ?? row.reportedName.split(", ").reverse().join(" ");
 
-async function readRelease(path: string): Promise<ParseResult> {
+async function readRelease(path: string): Promise<ParseResult & { title: string | null }> {
   const sheets = (await readXlsxFile(path)) as unknown as { sheet: string; data: Cell[][] }[];
   const errors: string[] = [];
   for (const { sheet, data } of sheets) {
     try {
-      return parseDisclosure(data);
+      return { ...parseDisclosure(data), title: findTitle(data) };
     } catch (err) {
       errors.push(`${sheet}: ${(err as Error).message}`);
     }
@@ -71,6 +74,19 @@ async function main() {
   const xlsxBytes = await readFile(xlsx);
   const pdfBytes = pdf ? await readFile(pdf) : null;
   const parsed = await readRelease(xlsx);
+
+  // Catch mixed-up files, links and dates before anything is saved.
+  const sources: [string, string | undefined][] = [
+    ["sheet title", parsed.title ?? undefined],
+    ["--xlsx-url", xlsxUrl],
+    ["--pdf-url", pdfUrl],
+  ];
+  for (const [label, text] of sources) {
+    const problem = text ? checkPeriod(text, from, to) : null;
+    if (problem)
+      parsed.warnings.push(`${label} doesn't match --from ${from} --to ${to}: ${problem}`);
+  }
+  if (!parsed.title) parsed.warnings.push("No title row found to confirm the period");
 
   const reviewPath = `${xlsx}.review.csv`;
   await writeFile(
@@ -101,16 +117,35 @@ async function main() {
     console.log("Dry run. Re-run with --commit after checking the review file.");
     return;
   }
-  if (parsed.warnings.length && !args["accept-warnings"]) {
-    throw new Error(
-      "Warnings above. Fix the source or re-run with --accept-warnings after checking them.",
-    );
-  }
+  const db = createScriptClient();
+  const batch = `release ${from}`;
+  const decided: number[] = []; // review decisions this run acts on
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SECRET_KEY;
-  if (!url || !key) throw new Error("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY");
-  const db = createClient(url, key, { auth: { persistSession: false } });
+  // Warnings go to the review queue; accepting them there (or --accept-warnings) lets this
+  // exact file through.
+  if (parsed.warnings.length) {
+    const key = `release_warning:${from}:${to}:${sha256(xlsxBytes)}`;
+    const d = (await pendingDecisions(db, ["release_warning"])).get(key);
+    if (d?.status === "rejected") throw new Error("This file's warnings were rejected in review.");
+    if (!args["accept-warnings"] && d?.status !== "accepted") {
+      await raiseReviewItems(db, [
+        {
+          kind: "release_warning",
+          source: "release",
+          batch,
+          dedupeKey: key,
+          title: `${from} to ${to} release: ${parsed.warnings.length} warning(s)`,
+          detail: parsed.warnings.join("\n"),
+          payload: { xlsxSha256: sha256(xlsxBytes) },
+        },
+      ]);
+      throw new Error(
+        `Warnings above are in the review queue (pnpm review list --batch "${batch}"). ` +
+          "Accept them there or fix the source, then re-run.",
+      );
+    }
+    if (d) decided.push(d.id);
+  }
 
   const { data: ids, error: idErr } = await db.from("mp_identifiers").select("mp_id, kind, value");
   if (idErr) throw idErr;
@@ -124,27 +159,66 @@ async function main() {
   if (conflicts.length) throw new Error(`Resolve these first:\n  ${conflicts.join("\n  ")}`);
 
   if (unmatched.length) {
-    if (!args["add-missing-mps"]) {
+    // Each unmatched name is a review item: accept with --pick <slug> (adds the name to that
+    // MP, so the re-run matches) or reject (a genuinely new MP: created here as provisional).
+    const nameKey = (r: (typeof unmatched)[number]) =>
+      `release_name:${normaliseName(r.reportedName)}`;
+    const decisions = await pendingDecisions(db, ["unmatched_release_name"]);
+    const toCreate = unmatched.filter(
+      (r) => args["add-missing-mps"] || decisions.get(nameKey(r))?.status === "rejected",
+    );
+    const waiting = unmatched.filter((r) => !toCreate.includes(r));
+    if (waiting.length) {
+      await raiseReviewItems(
+        db,
+        waiting.map((r) => ({
+          kind: "unmatched_release_name" as const,
+          source: "release",
+          batch,
+          dedupeKey: nameKey(r),
+          title: `Release name "${r.reportedName}" (${r.party ?? "no party"}) matches no MP`,
+          detail:
+            `Row ${r.rowNumber}, cost centre ${r.costCentre ?? "none"}. Accept with --pick <slug> if it's ` +
+            "an MP printed a new way; reject if it's a new MP (a provisional record is created on re-run).",
+          payload: { name: normaliseName(r.reportedName), costCentre: r.costCentre },
+        })),
+      );
       throw new Error(
-        `${unmatched.length} names not matched to an MP:\n  ` +
-          unmatched
-            .map(
-              (r) => `row ${r.rowNumber}: ${r.reportedName} (${r.costCentre ?? "no cost centre"})`,
-            )
-            .join("\n  ") +
-          "\nAdd a name variant to mp_identifiers for an existing MP, or re-run with --add-missing-mps for new MPs.",
+        `${waiting.length} names not matched to an MP. They're in the review queue: ` +
+          `pnpm review list --batch "${batch}". Decide them, then re-run.`,
       );
     }
-    for (const row of unmatched) {
+    for (const row of toCreate) {
+      const d = decisions.get(nameKey(row));
+      if (d) decided.push(d.id);
       const { data: mp, error } = await db
         .from("mps")
-        .insert({ slug: slugify(firstLast(row)), full_name: firstLast(row), party: row.party })
+        .insert({
+          slug: slugify(firstLast(row)),
+          full_name: firstLast(row),
+          party: row.party,
+          source: "release",
+        })
         .select("id")
         .single();
       if (error) throw error;
       console.log(`created MP ${firstLast(row)} (check slug and details)`);
       matched.push({ row, mpId: mp.id });
     }
+  }
+
+  // Expenses belong to MP + quarter. Flag MPs with no term overlapping the period
+  // (for example costs processed after they left); the site labels these.
+  const { data: terms, error: termErr } = await db
+    .from("mp_terms")
+    .select("mp_id")
+    .lte("started_on", to)
+    .or(`ended_on.is.null,ended_on.gte.${from}`);
+  if (termErr) throw termErr;
+  const sitting = new Set(terms.map((t) => t.mp_id));
+  for (const { row, mpId } of matched) {
+    if (!sitting.has(mpId))
+      console.log(`note: ${row.reportedName} has no term overlapping ${from} to ${to}`);
   }
 
   // New version for this period; corrections supersede the previous version.
@@ -207,6 +281,8 @@ async function main() {
     if (error) throw error;
   }
 
+  await markApplied(db, decided);
+
   console.log(
     `Release ${release.id} saved unpublished: ${lines.length} lines, ${learned.length} new identifiers.`,
   );
@@ -214,6 +290,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
+  console.error(describeError(err));
   process.exit(1);
 });
