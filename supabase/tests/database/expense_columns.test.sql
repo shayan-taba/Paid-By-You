@@ -1,32 +1,34 @@
 -- Run with: pnpm db:test  (supabase test db)
+-- Fixtures use test-only column labels and release version 90, so the tests also run
+-- against a database that already holds real releases.
 begin;
 select plan(9);
 
 insert into public.mps (id, slug, full_name) values
   ('40000000-0000-0000-0000-000000000001', 'exp-test', 'Exp Test');
 insert into public.expense_columns (source, label, key, comparison_group, name, in_total) values
-  ('parliament', 'travel|air', 'travel_air', 'travel', 'Air travel', true),
-  ('parliament', 'travel|surface', 'travel_surface', 'travel', 'Surface travel', true),
-  ('parliament', 'grand total', 'grand_total', 'total', 'Grand total', false),
-  ('executive', 'domestic air travel', 'domestic_air', 'travel', 'Domestic air travel', true);
+  ('parliament', 'test|travel air', 'test_travel_air', 'travel', 'Air travel', true),
+  ('parliament', 'test|travel surface', 'test_travel_surface', 'travel', 'Surface travel', true),
+  ('parliament', 'test|grand total', 'test_grand_total', 'total', 'Grand total', false),
+  ('executive', 'test|domestic air travel', 'test_domestic_air', 'travel', 'Domestic air travel', true);
 
 -- 1. The same quarter can hold a Parliament release and a DIA release.
-insert into public.releases (id, source, period_start, period_end, xlsx_url, xlsx_sha256) values
-  ('41000000-0000-0000-0000-000000000001', 'parliament', '2024-01-01', '2024-03-31', 'https://example.org/p.xlsx', repeat('a', 64));
+insert into public.releases (id, source, period_start, period_end, version, xlsx_url, xlsx_sha256) values
+  ('41000000-0000-0000-0000-000000000001', 'parliament', '2024-01-01', '2024-03-31', 90, 'https://example.org/p.xlsx', repeat('a', 64));
 select lives_ok(
-  $$insert into public.releases (id, source, period_start, period_end, xlsx_url, xlsx_sha256) values
-    ('41000000-0000-0000-0000-000000000002', 'executive', '2024-01-01', '2024-03-31', 'https://example.org/e.xlsx', repeat('b', 64))$$,
+  $$insert into public.releases (id, source, period_start, period_end, version, xlsx_url, xlsx_sha256) values
+    ('41000000-0000-0000-0000-000000000002', 'executive', '2024-01-01', '2024-03-31', 90, 'https://example.org/e.xlsx', repeat('b', 64))$$,
   'Parliament and DIA releases for the same quarter coexist');
 
 insert into public.expense_lines (release_id, mp_id, column_id, amount_cents, reported_party, reported_name, footnotes, source_row) values
   ('41000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001',
-   (select id from public.expense_columns where source = 'parliament' and key = 'travel_surface'), 100, 'X', 'Test, Exp', '{}', 5),
+   (select id from public.expense_columns where source = 'parliament' and key = 'test_travel_surface'), 100, 'X', 'Test, Exp', '{}', 5),
   ('41000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001',
-   (select id from public.expense_columns where source = 'parliament' and key = 'travel_air'), 200, 'X', 'Test, Exp', '{4}', 5),
+   (select id from public.expense_columns where source = 'parliament' and key = 'test_travel_air'), 200, 'X', 'Test, Exp', '{4}', 5),
   ('41000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001',
-   (select id from public.expense_columns where source = 'parliament' and key = 'grand_total'), 300, 'X', 'Test, Exp', '{}', 5),
+   (select id from public.expense_columns where source = 'parliament' and key = 'test_grand_total'), 300, 'X', 'Test, Exp', '{}', 5),
   ('41000000-0000-0000-0000-000000000002', '40000000-0000-0000-0000-000000000001',
-   (select id from public.expense_columns where source = 'executive' and key = 'domestic_air'), 999, 'X', 'Hon Exp Test', '{C}', 4);
+   (select id from public.expense_columns where source = 'executive' and key = 'test_domestic_air'), 999, 'X', 'Hon Exp Test', '{C}', 4);
 
 -- 2. Columns from different layouts sum into one comparison group.
 select is(
@@ -45,7 +47,7 @@ select is(
 -- 4. A total column can't count towards itself.
 select throws_ok(
   $$insert into public.expense_columns (source, label, key, comparison_group, name, in_total)
-    values ('parliament', 'bad', 'bad', 'total', 'Bad', true)$$,
+    values ('parliament', 'test|bad', 'test_bad', 'total', 'Bad', true)$$,
   '23514', null, 'total columns are not in the total');
 
 -- 5. Letter footnotes are kept.
@@ -66,10 +68,10 @@ insert into public.mp_terms (mp_id, parliament_no, started_on, ended_on, status,
   ('40000000-0000-0000-0000-000000000054', 54, '2023-10-14', null, 'sworn_in', 'member_terms'),
   ('40000000-0000-0000-0000-000000000055', 54, '2023-10-14', null, 'sworn_in', 'member_terms'),
   ('40000000-0000-0000-0000-000000000056', 53, '2020-10-17', '2023-06-30', 'ended', 'member_terms');
-insert into public.releases (id, source, period_start, period_end, xlsx_url, xlsx_sha256) values
-  ('41000000-0000-0000-0000-000000002023', 'parliament', '2023-10-01', '2023-12-31', 'https://example.org/q4.xlsx', repeat('d', 64));
+insert into public.releases (id, source, period_start, period_end, version, xlsx_url, xlsx_sha256) values
+  ('41000000-0000-0000-0000-000000002023', 'parliament', '2023-10-01', '2023-12-31', 90, 'https://example.org/q4.xlsx', repeat('d', 64));
 insert into public.expense_lines (release_id, mp_id, column_id, amount_cents, reported_party, reported_name, source_row)
-select '41000000-0000-0000-0000-000000002023', m, (select id from public.expense_columns where source = 'parliament' and key = 'grand_total'), 100, 'X', 'X', 5
+select '41000000-0000-0000-0000-000000002023', m, (select id from public.expense_columns where source = 'parliament' and key = 'test_grand_total'), 100, 'X', 'X', 5
 from unnest(array['40000000-0000-0000-0000-000000000053', '40000000-0000-0000-0000-000000000054',
                   '40000000-0000-0000-0000-000000000055', '40000000-0000-0000-0000-000000000056']::uuid[]) as m;
 

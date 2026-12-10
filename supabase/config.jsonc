@@ -123,8 +123,8 @@
     "enabled": true,
     // Port to use for the email testing server web interface.
     "port": 54324,
-    // Uncomment to expose additional ports for testing user applications that send emails.
-    // "smtp_port": 54325,
+    // SMTP for my scripts' test sends (EMAIL_PROVIDER=mailpit).
+    "smtp_port": 54325,
     // "pop3_port": 54326,
     // "admin_email": "admin@email.com",
     // "sender_name": "Admin",
@@ -273,14 +273,17 @@
       "otp_expiry": 900, // 15 minutes. Codes are typed straight away (ADR-003).
 
       // Use a production-ready SMTP server
+      // Locally, codes go to Mailpit (http://127.0.0.1:54324), never to a real inbox.
+      // Production uses Brevo's SMTP relay, set in the Supabase dashboard (docs/setup.md,
+      // "Email"): host smtp-relay.brevo.com, port 587.
       // "smtp": {
       //   "enabled": true,
-      //   "host": "smtp.sendgrid.net",
+      //   "host": "smtp-relay.brevo.com",
       //   "port": 587,
-      //   "user": "apikey",
-      //   "pass": "env(SENDGRID_API_KEY)",
-      //   "admin_email": "admin@email.com",
-      //   "sender_name": "Admin"
+      //   "user": "env(BREVO_SMTP_LOGIN)",
+      //   "pass": "env(BREVO_SMTP_KEY)",
+      //   "admin_email": "hello@example.nz",
+      //   "sender_name": "Paid By You"
       // },
 
       // ADR-003: send a 6-digit code, never a clickable sign-in link.
@@ -332,13 +335,10 @@
       },
     },
 
-    // Configure logged in session timeouts.
-    // "sessions": {
-    //   // Force log out after the specified duration.
-    //   "timebox": "24h",
-    //   // Force log out if the user has been inactive longer than the specified duration.
-    //   "inactivity_timeout": "8h"
-    // },
+    // Sessions end after 12 hours, so each visit needs a new code (ADR-003).
+    "sessions": {
+      "timebox": "12h",
+    },
 
     // This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
     // "hook": {

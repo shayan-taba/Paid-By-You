@@ -1,6 +1,6 @@
 # NZ MP Expenses & Voluntary Disclosure: Charter and User Stories
 
-Dec 8, 2026 · Savvy
+Dec 8, 2026
 
 ## Project charter
 
@@ -47,7 +47,7 @@ The first public release needs 11 Must stories. A plain-email pilot with 10 MPs 
 | P1 | Citizen | Must | As a citizen, I want to find my MP by name, electorate or party, so I can see their spending. | Search returns results as I type; electorate lookup works; usable on a 375px-wide phone screen. |
 | P2 | Citizen | Must | As a citizen, I want to see my MP's spending by category and quarter against similar MPs, so I can judge whether it is normal. | Chart by category per quarter; comparison with the median of a peer group (list or electorate, travel distance from Wellington); every figure links to its official source. |
 | P3 | Citizen | Must | As a citizen, I want to read the MP's own explanation next to the figure it explains, so I get the context. | Answer shown beside its figure with date answered; labelled as the MP's own statement; edits show a visible history. |
-| P4 | Citizen | Should | As a citizen, I want to see which MPs answered this quarter, so I know who engages. | Table by MP and party; "not yet answered", "declined" and "answered" shown separately; neutral wording, no ranking labels. |
+| P4 | Citizen | Should | As a citizen, I want to see which MPs answered this quarter, so I know who engages. | Table by MP and party; "invited", "answered", "declined" and, after the 21-day deadline, "no response" shown separately; neutral wording, no ranking labels. |
 | P5 | Citizen | Could | As a citizen, I want an email when my MP's new figures or answers are published. | Opt-in with double confirmation; one-click unsubscribe; no more than one email per quarter per MP. |
 | J1 | Journalist | Must | As a journalist, I want to download the data as CSV for any MPs and quarters, so I can do my own analysis. | CSV includes source URL, release date and data version for each row; matches what the site displays. |
 | J2 | Journalist | Should | As a journalist, I want outliers flagged with the method explained, so I can find stories and defend them. | Flag rule is documented on the page (for example over 2x peer median); the flag links to any MP explanation. |
@@ -55,15 +55,15 @@ The first public release needs 11 Must stories. A plain-email pilot with 10 MPs 
 | J4 | Journalist | Could | As a researcher, I want a read-only API, so I can build on the data. | Documented JSON endpoints for MPs, quarters and answers; rate-limited. |
 | M1 | MP / staff | Must | As an MP's office, I want each quarter's questions sent to my official address with my own figures filled in, so answering is quick. | Sent to the MP's parliament.govt.nz address; shows that MP's figures; 3 to 5 questions; 21-day deadline stated. |
 | M2 | MP / staff | Must | As an MP's office, I want to see and correct my page before it is published, so I am not misrepresented. | Preview link sent at least 7 days before publishing; a disputed figure is marked "disputed by MP" until resolved. |
-| M3 | MP / staff | Must | As an MP's office, I want to answer by replying to the email if I prefer not to use the form, so I need no new account. | Reply from the official address is accepted; admin maps it to the questions; MP gets a confirmation. |
+| M3 | MP / staff | Must | As an MP's office, I want to answer by replying to the email if I prefer not to use the form, so I need no new account. | Every invitation offers "Answer online (recommended), or simply reply to this email", with the questions numbered in the body; a reply from the official or a delegated address that passes the parliament.govt.nz DKIM and SPF checks is accepted; admin maps it to the questions; MP gets a confirmation. |
 | M4 | MP / staff | Must | As an MP's office, I want an online form with structured fields, so answers are consistent and quick. | Sign-in with a 6-digit email code sent to the official or delegated address (ADR-003); fields per question (choice, number, short text); save draft; submit. |
-| M5 | MP / staff | Should | As an MP's office, I want to edit a published answer, so I can fix mistakes. | Edit creates a new version; earlier version stays visible in the history. |
+| M5 | MP / staff | Should | As an MP's office, I want to edit a published answer, so I can fix mistakes. | Edit creates a new version; earlier version stays visible in the history. Editable until the next quarter's invitations go out; after that, corrections go through admin. |
 | M6 | MP / staff | Could | As an MP, I want to delegate answering to a named staffer. | MP approves the staffer once; answers show "submitted by the MP's office". |
 | M7 | MP / staff | Won't (v1) | As an MP, I want to answer free-text questions from the public. | Not in v1: overlaps abgeordnetenwatch-style Q&A and raises moderation load. |
 | A1 | Admin | Must | As admin, I want to import each official release and check it, so published data is accurate. | Import from the released file; per-MP totals reconcile to the published total; diff against the previous quarter shown before publish. |
-| A2 | Admin | Must | As admin, I want to confirm an answer really came from the MP's office, so the site cannot be used to impersonate MPs. | Only answers from the official address, a delegated staff address, or a session signed in with an email code are accepted; admin approves before publish. |
+| A2 | Admin | Must | As admin, I want to confirm an answer really came from the MP's office, so the site cannot be used to impersonate MPs. | Only answers from the official address, a delegated staff address, or a session signed in with an email code are accepted. A signed-in submission publishes at once (ADR-006); an emailed reply is published when admin has entered it. |
 | A3 | Admin | Must | As admin, I want to send the quarter's questions and reminders to all MPs in one action. | One action sends to all current MPs; reminder at day 14; every send logged. |
-| A4 | Admin | Should | As admin, I want to moderate answers before publishing, so I avoid legal and privacy problems. | Can hold an answer that names family members or third parties, or reveals locations; MP is told why. |
+| A4 | Admin | Should | As admin, I want to withdraw a published answer that causes a legal or privacy problem. | Can withdraw an answer that names family members or third parties, or reveals locations; the withdrawal is a visible, dated record with its reason; MP is told why. |
 | A5 | Admin | Won't (v1) | As admin, I want to score or rate MPs. | Not in v1: the site reports figures and answers, not judgements. |
 
 ## Open questions and next steps

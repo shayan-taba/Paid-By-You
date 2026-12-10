@@ -181,7 +181,8 @@ export function mergeTermState(
     return {
       status: "ended",
       ended_on: t.vacatedOn,
-      reason_for_leaving: t.reasonForLeaving,
+      // The file's reason wins; if it gives none, keep the one entered through review.
+      reason_for_leaving: t.reasonForLeaving || existing?.reason_for_leaving || null,
       flagged_reason: null,
       flagged_at: null,
     };

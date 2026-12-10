@@ -1,0 +1,879 @@
+/**
+ * Voluntary disclosure rounds: questions, invitations, reminders, emailed replies,
+ * withdrawals and delegates (ADR-001 to ADR-003, ADR-006, ADR-017).
+ *
+ *   pnpm disclosure                                         rounds and their status counts
+ *   pnpm disclosure prepare --source parliament [--period 2027-01-01]   default: latest published
+ *   pnpm disclosure prepare --source parliament --test-round   an earlier quarter, for local tests
+ *   pnpm disclosure emails                                  invited MPs with no official address
+ *   pnpm disclosure set-email <slug> <address>
+ *   pnpm disclosure invite <round>                          dry run: recipients and one preview
+ *   pnpm disclosure invite <round> --test-to <address>      sends one preview to you, changes nothing
+ *   pnpm disclosure invite <round> --send                   sends, and starts the 21 days
+ *   pnpm disclosure remind <round> [--send]                 day 14, only MPs who haven't answered
+ *   ... invite or remind with --only <slug>                 just that MP
+ *   pnpm disclosure status <round>                          every MP's status and remainder
+ *   pnpm disclosure reply-template <round> <slug>           JSON to fill in from an emailed reply
+ *   pnpm disclosure enter <file> --sender-check passed      or --sender-check confirmed
+ *   pnpm disclosure withdraw <round> <slug> --reason "..."
+ *   pnpm disclosure delegate add <slug> <address> --name "..."
+ *   pnpm disclosure delegate remove <slug> <address>
+ *   pnpm disclosure release <round> <slug> [--was-sent]   after a run stopped mid-send
+ *   pnpm disclosure reset-test <round>                      local test rounds only: unsend, to send again
+ *
+ * <round> is the start of a round id, as `pnpm disclosure` lists them.
+ * Sending needs SITE_URL, DISCLOSURE_FROM, DISCLOSURE_CONTACT (DISCLOSURE_SENDER_NAME is optional) and the
+ * provider settings in scripts/lib/mailer.ts, in .env.local. Nothing is sent without --send
+ * or --test-to. --send stops at EMAIL_DAILY_CAP for the day (NZ time); run the same command
+ * the next day to carry on. Nobody is emailed twice.
+ *
+ * Questions start with the 55th Parliament's first full quarter (ADR-004). A round for an
+ * earlier quarter is a test round: prepare makes one only with --test-round, and it can only
+ * be sent to Mailpit on a local database.
+ */
+import { createHash, randomBytes } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { parseArgs } from "node:util";
+import type { ExpenseGroup, ExpenseSource } from "../../src/lib/data/expense-columns";
+import { formatDollars, formatPeriod } from "../../src/lib/format";
+import { createScriptClient, describeError } from "../lib/db";
+import { dailyCap, providerName, sendMail, startOfNzDay } from "../../src/lib/mailer";
+import { invitationEmail, reminderEmail, type Block, type Sender } from "./emails";
+
+const { values: opts, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    source: { type: "string" },
+    period: { type: "string" },
+    send: { type: "boolean", default: false },
+    "test-to": { type: "string" },
+    "sender-check": { type: "string" },
+    reason: { type: "string" },
+    name: { type: "string" },
+    "was-sent": { type: "boolean", default: false },
+    "test-round": { type: "boolean", default: false },
+    only: { type: "string" },
+  },
+});
+
+const db = createScriptClient();
+const OUT = "data/disclosure";
+
+/** First quarter of the 55th Parliament (elected 7 November 2026) that MPs are asked about. */
+const FIRST_ROUND = "2027-01-01";
+
+function isTestRound(r: { period_start: string }) {
+  return r.period_start < FIRST_ROUND;
+}
+
+/** With --only <slug>, just that MP's invitation. */
+function onlyOne<T extends { slug: string }>(invites: T[]): T[] {
+  if (!opts.only) return invites;
+  const hit = invites.filter((i) => i.slug === opts.only);
+  if (!hit.length) throw new Error(`${opts.only} isn't invited in this round`);
+  return hit;
+}
+
+function isLocalDb() {
+  const host = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://invalid").hostname;
+  return host === "127.0.0.1" || host === "localhost";
+}
+
+/** Test rounds only ever send to Mailpit, against the local database. */
+function checkCanSend(r: Round) {
+  if (!isTestRound(r)) return;
+  if (providerName() !== "mailpit" || !isLocalDb()) {
+    throw new Error(
+      `${formatPeriod(r.period_start, r.period_end)} is a test round (before ${formatPeriod(FIRST_ROUND, "2027-03-31")}). ` +
+        "It can only be sent with EMAIL_PROVIDER=mailpit on the local database.",
+    );
+  }
+}
+
+type Round = {
+  id: string;
+  source: ExpenseSource;
+  period_start: string;
+  period_end: string;
+  release_id: string;
+  invited_at: string | null;
+  deadline_at: string | null;
+  reminded_at: string | null;
+};
+
+async function rounds(): Promise<Round[]> {
+  const { data, error } = await db
+    .from("disclosure_rounds")
+    .select(
+      "id, source, period_start, period_end, release_id, invited_at, deadline_at, reminded_at",
+    )
+    .order("period_start", { ascending: false })
+    .order("source");
+  if (error) throw error;
+  return data as Round[];
+}
+
+async function round(prefix: string | undefined): Promise<Round> {
+  if (!prefix) throw new Error("Give a round id (see pnpm disclosure)");
+  const hits = (await rounds()).filter((r) => r.id.startsWith(prefix));
+  if (hits.length !== 1) throw new Error(`${prefix} matches ${hits.length} rounds`);
+  return hits[0]!;
+}
+
+const label = (r: Round) =>
+  `${r.id.slice(0, 8)}  ${r.source.padEnd(10)}  ${formatPeriod(r.period_start, r.period_end)}` +
+  (isTestRound(r) ? "  (test)" : "");
+
+async function list() {
+  const all = await rounds();
+  if (!all.length) return console.log("No rounds yet. Start one with pnpm disclosure prepare.");
+  const { data: statuses, error } = await db.from("invitation_status").select("round_id, status");
+  if (error) throw error;
+  for (const r of all) {
+    const counts = new Map<string, number>();
+    for (const s of statuses.filter((s) => s.round_id === r.id)) {
+      counts.set(s.status, (counts.get(s.status) ?? 0) + 1);
+    }
+    const state = r.invited_at
+      ? `sent ${r.invited_at.slice(0, 10)}, deadline ${r.deadline_at!.slice(0, 10)}`
+      : "prepared, not sent";
+    console.log(`${label(r)}  ${state}`);
+    if (counts.size) {
+      console.log(`          ${[...counts].map(([k, v]) => `${k} ${v}`).join(", ")}`);
+    }
+  }
+}
+
+async function prepare() {
+  const source = opts.source as ExpenseSource | undefined;
+  if (source !== "parliament" && source !== "executive") {
+    throw new Error("prepare needs --source parliament or --source executive");
+  }
+  if (opts.period && !/^\d{4}-\d{2}-\d{2}$/.test(opts.period)) {
+    throw new Error("--period is the quarter's first day, YYYY-MM-DD");
+  }
+  const { data: published, error } = await db
+    .from("releases")
+    .select("id, period_start, period_end, version")
+    .eq("source", source)
+    .not("published_at", "is", null)
+    .order("period_start", { ascending: false })
+    .order("version", { ascending: false });
+  if (error) throw error;
+  // Without --period: the latest published release.
+  const release = opts.period
+    ? published.find((r) => r.period_start === opts.period)
+    : published[0];
+  if (!release) {
+    const starts = [...new Set(published.map((r) => r.period_start))].slice(0, 8);
+    throw new Error(
+      `No published ${source} release${opts.period ? ` starts on ${opts.period}` : ""}. ` +
+        (starts.length
+          ? `Published ones start on: ${starts.join(", ")}.`
+          : "None are published yet: see pnpm releases."),
+    );
+  }
+  if (isTestRound(release) && !opts["test-round"]) {
+    throw new Error(
+      `${formatPeriod(release.period_start, release.period_end)} is before the first round ` +
+        `(${formatPeriod(FIRST_ROUND, "2027-03-31")}, the 55th Parliament's first full quarter). ` +
+        "To try the process locally with this quarter, add --test-round.",
+    );
+  }
+  console.log(
+    `Using ${formatPeriod(release.period_start, release.period_end)}, version ${release.version}` +
+      `${isTestRound(release) ? " (test round: sends only to Mailpit locally)" : ""}.`,
+  );
+
+  const { data: existing } = await db
+    .from("disclosure_rounds")
+    .select("id")
+    .eq("source", source)
+    .eq("period_start", release.period_start)
+    .eq("period_end", release.period_end)
+    .maybeSingle();
+  let id = existing?.id as string | undefined;
+  if (!id) {
+    const { data, error: insErr } = await db
+      .from("disclosure_rounds")
+      .insert({
+        source,
+        period_start: release.period_start,
+        period_end: release.period_end,
+        release_id: release.id,
+      })
+      .select("id")
+      .single();
+    if (insErr) throw insErr;
+    id = data.id as string;
+  }
+  const { error: prepErr } = await db.rpc("prepare_round", { target_round: id });
+  if (prepErr) throw prepErr;
+
+  const invites = await invitationsFor(id);
+  const outliers = invites.flatMap((i) => i.blocks.filter((b) => b.outlier).map(() => i.slug));
+  const noEmail = invites.filter((i) => !i.email);
+  console.log(
+    `Round ${id.slice(0, 8)}: ${invites.length} MPs invited, ${outliers.length} flagged figures.`,
+  );
+  if (noEmail.length) {
+    console.log(`${noEmail.length} have no official address yet (pnpm disclosure emails).`);
+  }
+  console.log(`Next: pnpm disclosure invite ${id.slice(0, 8)}`);
+}
+
+type Invite = {
+  id: string;
+  mpId: string;
+  slug: string;
+  name: string;
+  email: string | null;
+  sentAt: string | null;
+  sentTo: string | null;
+  attemptedAt: string | null;
+  remindedAt: string | null;
+  remindAttemptedAt: string | null;
+  blocks: Block[];
+};
+
+async function invitationsFor(roundId: string): Promise<Invite[]> {
+  const { data, error } = await db
+    .from("invitations")
+    .select(
+      "id, mp_id, sent_at, sent_to, send_attempted_at, reminded_at, remind_attempted_at, revoked_at, mps(slug, full_name, official_email), disclosure_blocks(comparison_group, official_cents, outlier, outlier_rule)",
+    )
+    .eq("round_id", roundId)
+    .is("revoked_at", null);
+  if (error) throw error;
+  const order: ExpenseGroup[] = [
+    "travel",
+    "accommodation_wellington",
+    "accommodation_other",
+    "reported_separately",
+  ];
+  type Row = {
+    id: string;
+    mp_id: string;
+    sent_at: string | null;
+    sent_to: string | null;
+    send_attempted_at: string | null;
+    reminded_at: string | null;
+    remind_attempted_at: string | null;
+    mps: { slug: string; full_name: string; official_email: string | null };
+    disclosure_blocks: {
+      comparison_group: ExpenseGroup;
+      official_cents: number;
+      outlier: boolean;
+      outlier_rule: string | null;
+    }[];
+  };
+  return (data as unknown as Row[])
+    .map((r) => ({
+      id: r.id,
+      mpId: r.mp_id,
+      slug: r.mps.slug,
+      name: r.mps.full_name,
+      email: r.mps.official_email,
+      sentAt: r.sent_at,
+      sentTo: r.sent_to,
+      attemptedAt: r.send_attempted_at,
+      remindedAt: r.reminded_at,
+      remindAttemptedAt: r.remind_attempted_at,
+      blocks: r.disclosure_blocks
+        .map((b) => ({
+          group: b.comparison_group,
+          officialCents: Number(b.official_cents),
+          outlier: b.outlier,
+          outlierRule: b.outlier_rule,
+        }))
+        .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)),
+    }))
+    .sort((a, b) => a.slug.localeCompare(b.slug));
+}
+
+async function emails() {
+  const { data, error } = await db
+    .from("mps")
+    .select("slug, full_name, official_email, invitations!inner(id)")
+    .is("official_email", null);
+  if (error) throw error;
+  if (!data.length) return console.log("Every invited MP has an official address.");
+  for (const m of data) console.log(`${m.slug.padEnd(30)} ${m.full_name}`);
+  console.log("\nAdd each with: pnpm disclosure set-email <slug> <address>");
+}
+
+async function setEmail() {
+  const [, slug, address] = positionals;
+  if (!slug || !address) throw new Error("set-email needs <slug> <address>");
+  if (!/^[^@\s]+@parliament\.govt\.nz$/i.test(address)) {
+    throw new Error("An MP's official address ends in @parliament.govt.nz");
+  }
+  const { data, error } = await db
+    .from("mps")
+    .update({ official_email: address.toLowerCase() })
+    .eq("slug", slug)
+    .select("slug");
+  if (error) throw error;
+  if (!data.length) throw new Error(`No MP ${slug}`);
+  console.log(`${slug}: ${address.toLowerCase()}`);
+}
+
+function sender(): Sender & { from: string } {
+  const siteUrl = process.env.SITE_URL?.replace(/\/$/, "");
+  const from = process.env.DISCLOSURE_FROM;
+  const contact = process.env.DISCLOSURE_CONTACT;
+  // Optional: blank writes the emails as "the Paid By You team".
+  const name = process.env.DISCLOSURE_SENDER_NAME ?? "";
+  if (!siteUrl || !from || !contact) {
+    throw new Error("Set SITE_URL, DISCLOSURE_FROM and DISCLOSURE_CONTACT in .env.local");
+  }
+  return { siteUrl, from, contact, name };
+}
+
+/** Emails the scripts have sent (or started sending) today, NZ time, against the daily cap. */
+async function sentToday(): Promise<number> {
+  const since = startOfNzDay();
+  const [a, b] = await Promise.all([
+    db
+      .from("invitations")
+      .select("id", { count: "exact", head: true })
+      .gte("send_attempted_at", since),
+    db
+      .from("invitations")
+      .select("id", { count: "exact", head: true })
+      .gte("remind_attempted_at", since),
+  ]);
+  if (a.error) throw a.error;
+  if (b.error) throw b.error;
+  return (a.count ?? 0) + (b.count ?? 0);
+}
+
+const newToken = () => randomBytes(32).toString("base64url");
+const hash = (token: string) => createHash("sha256").update(token, "utf8").digest("hex");
+
+/** The MP's own sign-in: an auth user for the official address, and their office row. */
+async function ensureMpOffice(mpId: string, email: string) {
+  const { data: rows, error } = await db
+    .from("office_members")
+    .select("user_id")
+    .eq("mp_id", mpId)
+    .eq("role", "mp")
+    .is("revoked_at", null);
+  if (error) throw error;
+  if (rows.length) return;
+  const userId = await ensureUser(email);
+  const { error: insErr } = await db
+    .from("office_members")
+    .insert({ user_id: userId, mp_id: mpId, role: "mp", email });
+  if (insErr) throw insErr;
+}
+
+async function ensureUser(email: string): Promise<string> {
+  const { data, error } = await db.auth.admin.createUser({ email, email_confirm: true });
+  if (!error) return data.user.id;
+  // Already registered: find them.
+  for (let page = 1; page < 50; page++) {
+    const { data: list, error: listErr } = await db.auth.admin.listUsers({ page, perPage: 200 });
+    if (listErr) throw listErr;
+    const hit = list.users.find((u) => u.email?.toLowerCase() === email.toLowerCase());
+    if (hit) return hit.id;
+    if (list.users.length < 200) break;
+  }
+  throw error;
+}
+
+async function invite() {
+  const r = await round(positionals[1]);
+  const invites = onlyOne(await invitationsFor(r.id));
+  const pending = invites.filter((i) => !i.sentAt);
+  // Local tests send to Mailpit, so MPs without an address get a made-up one for the test.
+  if (providerName() === "mailpit") {
+    for (const i of pending) if (!i.email) i.email = `${i.slug}@mailpit.test`;
+  }
+  const noEmail = pending.filter((i) => !i.email);
+  const ready = pending.filter((i) => i.email);
+  const s = opts.send || opts["test-to"] ? sender() : null;
+  const deadline = r.deadline_at ? new Date(r.deadline_at) : deadlineFrom(new Date());
+  const { count: previousRounds } = await db
+    .from("disclosure_rounds")
+    .select("id", { count: "exact", head: true })
+    .not("invited_at", "is", null)
+    .gte("period_start", FIRST_ROUND)
+    .lt("period_start", r.period_start);
+  const firstOfTerm = (previousRounds ?? 0) === 0;
+  const render = (i: Invite, link: string) =>
+    invitationEmail(
+      {
+        mpName: i.name,
+        source: r.source,
+        periodStart: r.period_start,
+        periodEnd: r.period_end,
+        deadline,
+        link,
+        blocks: i.blocks,
+        firstOfTerm,
+      },
+      s ?? { name: "(your name)", contact: "(contact address)", siteUrl: "(site)" },
+    );
+
+  console.log(
+    `${label(r)}: ${ready.length} to send, ${noEmail.length} without an address, ${invites.length - pending.length} already sent.`,
+  );
+  for (const i of noEmail) console.log(`  no address: ${i.slug}`);
+  if (!ready.length) return;
+
+  const preview = render(ready[0]!, `${s?.siteUrl ?? "(site)"}/respond/(link token)`);
+  await mkdir(OUT, { recursive: true });
+  const previewFile = `${OUT}/${r.id.slice(0, 8)}-invitation-preview.txt`;
+  await writeFile(previewFile, `Subject: ${preview.subject}\n\n${preview.text}\n`);
+  console.log(`Preview for ${ready[0]!.slug}: ${previewFile}`);
+
+  if (opts["test-to"]) {
+    await sendMail({
+      from: s!.from,
+      to: opts["test-to"],
+      replyTo: s!.contact,
+      subject: `[Test] ${preview.subject}`,
+      text: preview.text,
+    });
+    console.log(`Sent one test email to ${opts["test-to"]}. Nothing was marked as sent.`);
+    return;
+  }
+  if (!opts.send) {
+    console.log("Dry run. Check the preview, then add --send.");
+    return;
+  }
+  checkCanSend(r);
+
+  if (!r.invited_at) {
+    const { error } = await db
+      .from("disclosure_rounds")
+      .update({ invited_at: new Date().toISOString() })
+      .eq("id", r.id);
+    if (error) throw error;
+  }
+  const { data: fresh } = await db
+    .from("disclosure_rounds")
+    .select("deadline_at")
+    .eq("id", r.id)
+    .single();
+  const realDeadline = new Date(fresh!.deadline_at as string);
+
+  const stuck = invites.filter((i) => !i.sentAt && i.attemptedAt);
+  if (stuck.length) {
+    console.log(
+      `${stuck.length} started sending in an earlier run but weren't confirmed. Check the ${providerName()} log, then release each with: pnpm disclosure release ${r.id.slice(0, 8)} <slug>`,
+    );
+    for (const i of stuck) console.log(`  unconfirmed: ${i.slug}`);
+  }
+  let room = dailyCap() - (await sentToday());
+  let sent = 0;
+  for (const i of ready.filter((x) => !x.attemptedAt)) {
+    if (room <= 0) {
+      console.log(
+        `Daily cap reached (${dailyCap()}). Run the same command tomorrow to send the rest.`,
+      );
+      break;
+    }
+    if (!i.email!.endsWith("@mailpit.test")) await ensureMpOffice(i.mpId, i.email!);
+    const token = newToken();
+    // Claim the row first, so a second run can't email the same MP.
+    const { data: claimed, error } = await db
+      .from("invitations")
+      .update({ token_hash: hash(token), send_attempted_at: new Date().toISOString() })
+      .eq("id", i.id)
+      .is("sent_at", null)
+      .is("send_attempted_at", null)
+      .select("id");
+    if (error) throw error;
+    if (!claimed.length) continue;
+    room--;
+    const msg = invitationEmail(
+      {
+        mpName: i.name,
+        source: r.source,
+        periodStart: r.period_start,
+        periodEnd: r.period_end,
+        deadline: realDeadline,
+        link: `${s!.siteUrl}/respond/${token}`,
+        blocks: i.blocks,
+        firstOfTerm,
+      },
+      s!,
+    );
+    let result;
+    try {
+      result = await sendMail({ from: s!.from, to: i.email!, replyTo: s!.contact, ...msg });
+    } catch (err) {
+      // Definitely not sent: release the claim so the next run retries.
+      await db.from("invitations").update({ send_attempted_at: null }).eq("id", i.id);
+      throw err;
+    }
+    const { error: markErr } = await db
+      .from("invitations")
+      .update({ sent_at: new Date().toISOString(), sent_to: i.email, message_id: result.id })
+      .eq("id", i.id);
+    if (markErr) throw markErr;
+    sent++;
+    console.log(`  sent: ${i.slug}`);
+    await new Promise((res) => setTimeout(res, 600)); // stay under providers' per-second limits
+  }
+  const left = ready.filter((x) => !x.attemptedAt).length - sent;
+  console.log(
+    `${sent} sent${left > 0 ? `, ${left} still to send` : ""}. Deadline: ${realDeadline.toISOString().slice(0, 10)}.`,
+  );
+}
+
+/** Matches the database: the end of day 21 after sending, NZ time (approximate, for previews). */
+function deadlineFrom(d: Date): Date {
+  return new Date(d.getTime() + 21 * 24 * 3600 * 1000);
+}
+
+async function remind() {
+  const r = await round(positionals[1]);
+  if (!r.invited_at) throw new Error("This round hasn't been sent yet");
+  const { data: statuses, error } = await db
+    .from("invitation_status")
+    .select("invitation_id, status")
+    .eq("round_id", r.id);
+  if (error) throw error;
+  const waiting = new Set(
+    statuses.filter((s) => s.status === "invited").map((s) => s.invitation_id),
+  );
+  const answered = statuses.filter((s) => s.status.startsWith("answered")).length;
+  const invites = onlyOne(await invitationsFor(r.id)).filter(
+    (i) => waiting.has(i.id) && !i.remindedAt && i.sentTo,
+  );
+  console.log(`${label(r)}: ${invites.length} to remind, ${answered} answered so far.`);
+  if (!invites.length) return;
+  if (!opts.send) {
+    const preview = reminderEmail(
+      {
+        mpName: invites[0]!.name,
+        source: r.source,
+        periodStart: r.period_start,
+        periodEnd: r.period_end,
+        deadline: new Date(r.deadline_at!),
+        link: "(their link)",
+        blocks: invites[0]!.blocks,
+        firstOfTerm: false,
+        answeredSoFar: answered,
+      },
+      { name: "(your name)", contact: "(contact address)", siteUrl: "(site)" },
+    );
+    await mkdir(OUT, { recursive: true });
+    const file = `${OUT}/${r.id.slice(0, 8)}-reminder-preview.txt`;
+    await writeFile(file, `Subject: ${preview.subject}\n\n${preview.text}\n`);
+    console.log(`Dry run. Preview: ${file}. Add --send to send.`);
+    return;
+  }
+  checkCanSend(r);
+  const s = sender();
+  let room = dailyCap() - (await sentToday());
+  let sent = 0;
+  for (const i of invites.filter((x) => !x.remindAttemptedAt)) {
+    if (room <= 0) {
+      console.log(
+        `Daily cap reached (${dailyCap()}). Run the same command tomorrow to send the rest.`,
+      );
+      break;
+    }
+    // Reminders get a fresh link token, claimed with the row so nobody is reminded twice.
+    const token = newToken();
+    const { data: claimed, error: claimErr } = await db
+      .from("invitations")
+      .update({ token_hash: hash(token), remind_attempted_at: new Date().toISOString() })
+      .eq("id", i.id)
+      .is("remind_attempted_at", null)
+      .select("id");
+    if (claimErr) throw claimErr;
+    if (!claimed.length) continue;
+    room--;
+    const msg = reminderEmail(
+      {
+        mpName: i.name,
+        source: r.source,
+        periodStart: r.period_start,
+        periodEnd: r.period_end,
+        deadline: new Date(r.deadline_at!),
+        link: `${s.siteUrl}/respond/${token}`,
+        blocks: i.blocks,
+        firstOfTerm: false,
+        answeredSoFar: answered,
+      },
+      s,
+    );
+    let result;
+    try {
+      result = await sendMail({ from: s.from, to: i.sentTo!, replyTo: s.contact, ...msg });
+    } catch (err) {
+      await db.from("invitations").update({ remind_attempted_at: null }).eq("id", i.id);
+      throw err;
+    }
+    const { error: markErr } = await db
+      .from("invitations")
+      .update({ reminded_at: new Date().toISOString(), reminder_message_id: result.id })
+      .eq("id", i.id);
+    if (markErr) throw markErr;
+    sent++;
+    console.log(`  reminded: ${i.slug}`);
+    await new Promise((res) => setTimeout(res, 600));
+  }
+  console.log(`${sent} reminded.`);
+  if (sent) {
+    await db
+      .from("disclosure_rounds")
+      .update({ reminded_at: new Date().toISOString() })
+      .eq("id", r.id);
+  }
+}
+
+/** After checking the provider's log: mark an unconfirmed send as sent, or free it to retry. */
+/**
+ * Puts a local test round back to unsent, so it can be prepared and sent again. Old links stop
+ * working. Answers already given stay (they're append-only); new ones are later versions.
+ */
+async function resetTest() {
+  const r = await round(positionals[1]);
+  if (!isTestRound(r) || !isLocalDb()) {
+    throw new Error("reset-test only works on a test round in the local database");
+  }
+  const { error } = await db
+    .from("invitations")
+    .update({
+      token_hash: null,
+      sent_to: null,
+      send_attempted_at: null,
+      message_id: null,
+      sent_at: null,
+      remind_attempted_at: null,
+      reminder_message_id: null,
+      reminded_at: null,
+    })
+    .eq("round_id", r.id);
+  if (error) throw error;
+  const { error: rErr } = await db
+    .from("disclosure_rounds")
+    .update({ invited_at: null })
+    .eq("id", r.id);
+  if (rErr) throw rErr;
+  console.log(
+    `${label(r)}: back to unsent. Send it again with: pnpm disclosure invite ${r.id.slice(0, 8)} --send`,
+  );
+}
+
+async function release() {
+  const r = await round(positionals[1]);
+  const slug = positionals[2];
+  const i = (await invitationsFor(r.id)).find((x) => x.slug === slug);
+  if (!i) throw new Error(`${slug} isn't invited in this round`);
+  if (i.sentAt || !i.attemptedAt) throw new Error(`${slug} has no unconfirmed send`);
+  const wasSent = opts["was-sent"];
+  const { error } = await db
+    .from("invitations")
+    .update(wasSent ? { sent_at: i.attemptedAt, sent_to: i.email } : { send_attempted_at: null })
+    .eq("id", i.id);
+  if (error) throw error;
+  console.log(wasSent ? `${slug}: marked as sent.` : `${slug}: will be sent on the next run.`);
+}
+
+async function status() {
+  const r = await round(positionals[1]);
+  const [{ data: statuses, error }, { data: totals, error: tErr }, invites] = await Promise.all([
+    db.from("invitation_status").select("invitation_id, status, version").eq("round_id", r.id),
+    db.from("answer_remainder_totals").select("invitation_id, official_cents, not_described_cents"),
+    invitationsFor(r.id),
+  ]);
+  if (error) throw error;
+  if (tErr) throw tErr;
+  console.log(label(r));
+  for (const i of invites) {
+    const s = statuses.find((x) => x.invitation_id === i.id);
+    const t = totals.find((x) => x.invitation_id === i.id);
+    const gap = t
+      ? `not described ${formatDollars(Number(t.not_described_cents))} of ${formatDollars(Number(t.official_cents))}`
+      : "";
+    console.log(`  ${i.slug.padEnd(30)} ${(s?.status ?? "not sent").padEnd(14)} ${gap}`);
+  }
+}
+
+async function replyTemplate() {
+  const r = await round(positionals[1]);
+  const slug = positionals[2];
+  const i = (await invitationsFor(r.id)).find((x) => x.slug === slug);
+  if (!i) throw new Error(`${slug} isn't invited in this round`);
+  const blocks: Record<string, unknown> = {};
+  for (const b of i.blocks) {
+    blocks[b.group] = {
+      official: formatDollars(b.officialCents),
+      entries: [
+        {
+          amount_cents: 0,
+          purpose: "electorate",
+          trips: null,
+          nights: null,
+          regions: "",
+          detail: "",
+        },
+      ],
+      ...(b.group === "accommodation_wellington" ? { arrangement: null } : {}),
+      ...(b.outlier ? { outlier_reason: null, outlier_detail: "" } : {}),
+      ...(r.source === "executive" && b.group === "travel"
+        ? { share_minister: null, share_staff: null, share_spouse: null }
+        : {}),
+    };
+  }
+  const file = `${OUT}/replies/${r.id.slice(0, 8)}-${slug}.json`;
+  await mkdir(`${OUT}/replies`, { recursive: true });
+  await writeFile(
+    file,
+    JSON.stringify(
+      {
+        invitation: i.id,
+        mp: slug,
+        kind: "answered",
+        note: "",
+        ...(r.source === "parliament" ? { family_trips: null } : {}),
+        blocks,
+        _help:
+          "kind: answered or declined. purpose: electorate, select_committee, party, parliamentary_other, ministerial (DIA only), other. arrangement: owned, rented, hotel, other. outlier_reason: committee_or_electorate_travel, large_or_remote_electorate, one_off_event, late_processed_costs, other. Amounts in cents. Delete entries that aren't used.",
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  console.log(`Fill in ${file} from the reply, then:`);
+  console.log(`pnpm disclosure enter ${file} --sender-check passed`);
+}
+
+async function enter() {
+  const file = positionals[1];
+  if (!file) throw new Error("enter needs the reply file");
+  const check = opts["sender-check"];
+  if (check !== "passed" && check !== "confirmed") {
+    throw new Error(
+      "enter needs --sender-check passed (DKIM and SPF passed for parliament.govt.nz) or --sender-check confirmed (failed, but confirmed with the office)",
+    );
+  }
+  const reply = JSON.parse(await readFile(file, "utf8")) as {
+    invitation: string;
+    kind: "answered" | "declined";
+    note?: string;
+    family_trips?: number | null;
+    blocks?: Record<string, Record<string, unknown> & { entries?: Record<string, unknown>[] }>;
+  };
+  const blocks: Record<string, unknown> = {};
+  for (const [group, b] of Object.entries(reply.blocks ?? {})) {
+    const { entries, ...rest } = b;
+    delete rest.official;
+    const kept = (entries ?? []).filter((e) => Number(e.amount_cents) > 0);
+    const notes = Object.fromEntries(
+      Object.entries(rest).filter(([, v]) => v !== null && v !== ""),
+    );
+    if (kept.length || Object.keys(notes).length) blocks[group] = { entries: kept, ...notes };
+  }
+  const payload = {
+    note: reply.note || undefined,
+    family_trips: reply.family_trips ?? undefined,
+    blocks,
+  };
+  const { data, error } = await db.rpc("record_answer", {
+    target_invitation: reply.invitation,
+    answer_kind: reply.kind,
+    answer_channel: "email",
+    payload,
+    by_user: null,
+    checks: check,
+  });
+  if (error) throw error;
+  console.log(
+    `Entered and published as answer ${data}. The office's confirmation is sent by the site.`,
+  );
+}
+
+async function withdraw() {
+  const r = await round(positionals[1]);
+  const slug = positionals[2];
+  if (!opts.reason) throw new Error('withdraw needs --reason "..." (shown publicly)');
+  const i = (await invitationsFor(r.id)).find((x) => x.slug === slug);
+  if (!i) throw new Error(`${slug} isn't invited in this round`);
+  const { data: latest, error } = await db
+    .from("answers")
+    .select("id, version")
+    .eq("invitation_id", i.id)
+    .order("version", { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  if (!latest.length) throw new Error(`${slug} has no answer to withdraw`);
+  const { error: wErr } = await db.rpc("withdraw_answer", {
+    target_answer: latest[0]!.id,
+    why: opts.reason,
+  });
+  if (wErr) throw wErr;
+  console.log(`${slug}: version ${latest[0]!.version} withdrawn ("${opts.reason}").`);
+}
+
+async function delegate() {
+  const [, action, slug, address] = positionals;
+  if (!slug || !address || (action !== "add" && action !== "remove")) {
+    throw new Error("delegate add|remove <slug> <address>");
+  }
+  const { data: mp, error } = await db.from("mps").select("id").eq("slug", slug).single();
+  if (error) throw new Error(`No MP ${slug}`);
+  if (action === "add") {
+    if (!/@parliament\.govt\.nz$/i.test(address)) {
+      console.log("Note: not a parliament.govt.nz address. Only add it if the MP's office asked.");
+    }
+    const userId = await ensureUser(address);
+    const { error: insErr } = await db.from("office_members").insert({
+      user_id: userId,
+      mp_id: mp.id,
+      role: "staff",
+      email: address.toLowerCase(),
+      display_name: opts.name ?? null,
+    });
+    if (insErr) throw insErr;
+    console.log(`${address} can now answer for ${slug}.`);
+  } else {
+    const { data, error: updErr } = await db
+      .from("office_members")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("mp_id", mp.id)
+      .eq("role", "staff")
+      .ilike("email", address)
+      .is("revoked_at", null)
+      .select("user_id");
+    if (updErr) throw updErr;
+    console.log(
+      data.length ? `${address} removed from ${slug}.` : `${address} had no access to ${slug}.`,
+    );
+  }
+}
+
+async function main() {
+  const [command = "list"] = positionals;
+  const commands: Record<string, () => Promise<void>> = {
+    list,
+    prepare,
+    emails,
+    "set-email": setEmail,
+    invite,
+    remind,
+    status,
+    "reply-template": replyTemplate,
+    enter,
+    withdraw,
+    delegate,
+    release,
+    "reset-test": resetTest,
+  };
+  const run = commands[command];
+  if (!run)
+    throw new Error(`Unknown command ${command}. See the top of scripts/disclosure/disclosure.ts.`);
+  await run();
+}
+
+main().catch((err) => {
+  console.error(describeError(err));
+  process.exit(1);
+});
