@@ -15,12 +15,16 @@ const SOURCE = {
     intro:
       "Travel and accommodation paid by the Parliamentary Service, from its quarterly members' expenses disclosure.",
     separate: "Inter-parliamentary travel",
+    notAsked: null,
   },
   executive: {
     heading: "As a minister (Department of Internal Affairs)",
     intro:
       "Costs paid by the Department of Internal Affairs while the MP was a minister. These include spouse and staff costs where relevant and exclude GST, so they are shown separately and never added to Parliamentary Service figures.",
     separate: "International travel (Cabinet-approved)",
+    // v1 decision (ADR-016, 10 December 2026): ministers aren't invited to explain these.
+    notAsked:
+      "While an MP is a Minister, the Department of Internal Affairs pays their travel and accommodation. We don't currently invite Ministers to explain these figures. Records about them may be requestable under the Official Information Act.",
   },
 } as const;
 
@@ -62,6 +66,11 @@ export function SourceSpending({
       <Typography variant="body2" color="text.secondary" className="mb-4 max-w-3xl">
         {text.intro}
       </Typography>
+      {text.notAsked && (
+        <Typography variant="body2" className="mb-4 max-w-3xl" data-testid="not-asked">
+          <strong>Explanations: Not asked.</strong> {text.notAsked}
+        </Typography>
+      )}
 
       <figure className="m-0 mb-6">
         <figcaption className="mb-2 text-sm text-[#4A525C]">

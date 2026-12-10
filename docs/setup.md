@@ -227,7 +227,7 @@ Step-by-step commands and review decisions are in [data-runbook.md](data-runbook
 There are two releases each quarter, and the same command reads both:
 
 - Parliamentary Service's "Members Expense Disclosure", from parliament.nz or data.govt.nz.
-- DIA's "Members of the Executive Expenses", from dia.govt.nz (ADR-016).
+- DIA's "Members of the Executive Expenses", from dia.govt.nz (ADR-016). These are shown on ministers' pages, but in v1 ministers aren't invited to explain them.
 
 Save the downloads, under any names, into `data/parliamentary-disclosure/` and `data/ministerial-disclosure/`. Git ignores both. The importer works out which release a file is from its header, and the quarter from its title, so files never need renaming.
 
