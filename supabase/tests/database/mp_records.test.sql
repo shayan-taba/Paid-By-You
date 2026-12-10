@@ -27,8 +27,8 @@ select is(
   'open 54th term of an MP who did not return ends the day before the next Parliament');
 
 -- 2. So a quarter after the election puts the returning MP in the 55th only.
-insert into public.releases (id, period_start, period_end, xlsx_url, xlsx_sha256) values
-  ('31000000-0000-0000-0000-000000000001', '2027-01-01', '2027-03-31', 'https://example.org/q.xlsx', repeat('c', 64));
+insert into public.releases (id, period_start, period_end, version, xlsx_url, xlsx_sha256) values
+  ('31000000-0000-0000-0000-000000000001', '2027-01-01', '2027-03-31', 90, 'https://example.org/q.xlsx', repeat('c', 64));
 insert into public.expense_lines (release_id, mp_id, column_id, amount_cents, reported_party, reported_name, source_row) values
   ('31000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001',
    (select id from public.expense_columns where source = 'parliament' and key = 'travel_domestic'),
@@ -70,6 +70,8 @@ select is(
 reset role;
 update public.mps set photo_permission = 'Written permission, Parliamentary Service, 2027-01-10'
   where slug = 'returning-mp';
+-- The switch may be on in a local database used for previews; the test sets it.
+update public.site_settings set show_mp_photos = false;
 set local role anon;
 select is(
   (select photo_url from public.mps_public where slug = 'returning-mp'),

@@ -129,6 +129,26 @@ pnpm photos off
 
 These change whichever database `.env.local` points at, so turning photos on locally to preview them doesn't affect production. Don't run `on` against production until the Parliamentary Service has given permission. Restart `pnpm dev` after a change; pages are cached for an hour.
 
+## Email
+
+All email goes through [Brevo](https://www.brevo.com): invitations and reminders to MPs, sign-in codes, and my own reports. The free plan sends [300 emails a day](https://help.brevo.com/hc/en-us/articles/208580669), and a quarter needs about 130 invitations, 130 reminders and some sign-in codes. Nothing is sent from my own IP address: the scripts can run on the laptop or the spare PC, and Brevo's servers do the sending.
+
+The free plan adds a small "Sent with Brevo" line to each email. If that looks out of place to MPs' offices, Brevo's Starter plan removes it, or set `EMAIL_PROVIDER=ses` for Amazon SES ([about $0.16 per 1,000 emails](https://aws.amazon.com/ses/pricing/)). The provider is one setting in `.env.local`; see `src/lib/mailer.ts`.
+
+**Set up, once:**
+
+1. Create a Brevo account and add the site's domain under Senders, Domains. Brevo lists the DNS records to add (a verification code, DKIM and DMARC). Add them all, and wait for Brevo to show the domain as authenticated.
+2. SPF: if the domain already has an SPF record (one TXT record starting `v=spf1`), add the include Brevo gives you to it rather than creating a second one. A domain can only have one SPF record.
+3. DMARC: start with `v=DMARC1; p=none; rua=mailto:<your address>` at `_dmarc`. After a few weeks of clean reports, change `p=none` to `p=quarantine`.
+4. Add a sender, for example "Paid By You" on `hello@` the domain. Use the same sender for everything.
+5. Create an API key (SMTP and API, API keys) and put it in `.env.local` as `BREVO_API_KEY`, with `EMAIL_PROVIDER=brevo` and the `DISCLOSURE_*` settings from `.env.example`.
+6. Sign-in codes: in the Supabase dashboard, Authentication, Emails, SMTP Settings, turn on custom SMTP with host `smtp-relay.brevo.com`, port `587`, your Brevo SMTP login as the username and an SMTP key as the password (both under SMTP and API, SMTP). Use the same sender name and address. Then, under Rate Limits, allow at least 60 emails an hour.
+7. In Authentication, Sessions, set a 12-hour time-box if your plan has it (ADR-003). Locally it's set in `supabase/config.jsonc`.
+
+Locally, sign-in codes never leave the computer: they appear in Mailpit at http://127.0.0.1:54324.
+
+**Daily cap.** `EMAIL_DAILY_CAP` (default 250) is how many emails the scripts send in a New Zealand day, leaving room under 300 for codes and reports. When it's reached, the script stops and says so; run the same command the next day. Nobody is emailed twice: each row is claimed before sending, and a run that stops mid-send lists anything unconfirmed for `pnpm disclosure release`.
+
 ## Party colours
 
 Party names and colours are in `config/parties.json`. Each party lists the forms its name takes in the files under `matches`. A new party only needs an entry there; until then it shows its name as published with a grey marker. Colours appear only as a small dot next to the name.
@@ -181,9 +201,9 @@ Checks only detect and report. They never import anything, and they never end a 
 
 parliament.nz and data.govt.nz both block data-centre traffic, so the weekly job runs with a real Chromium on a home connection and posts its results to the site. The PC only holds `CRON_SECRET`, never the Supabase secret key.
 
-**Email (free).** Create a [Resend](https://resend.com) account with the address the reports should go to (free tier: 3,000 emails a month, 100 a day). Without a verified domain, Resend sends from `onboarding@resend.dev` and only to that address, which is all this needs. Create an API key with "Sending access".
+**Email.** Reports go through the same Brevo account as everything else (see "Email").
 
-**Vercel environment variables** (Production): `SUPABASE_SECRET_KEY`, `CRON_SECRET` (generate with `openssl rand -hex 32`), `RESEND_API_KEY` and `REPORT_EMAIL`. Vercel sends `CRON_SECRET` with each cron call automatically.
+**Vercel environment variables** (Production): `SUPABASE_SECRET_KEY`, `CRON_SECRET` (generate with `openssl rand -hex 32`), `BREVO_API_KEY`, `REPORT_EMAIL` and `REPORT_FROM`. Vercel sends `CRON_SECRET` with each cron call automatically.
 
 **Spare PC:**
 

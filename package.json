@@ -25,7 +25,8 @@
     "job:weekly": "tsx --env-file-if-exists=.env.local scripts/jobs/weekly.ts",
     "review": "tsx --env-file-if-exists=.env.local scripts/review/review.ts",
     "releases": "tsx --env-file-if-exists=.env.local scripts/releases/releases.ts",
-    "photos": "tsx --env-file-if-exists=.env.local scripts/photos/photos.ts"
+    "photos": "tsx --env-file-if-exists=.env.local scripts/photos/photos.ts",
+    "disclosure": "tsx --env-file-if-exists=.env.local scripts/disclosure/disclosure.ts"
   },
   "dependencies": {
     "@emotion/cache": "^11.14.0",
@@ -39,6 +40,7 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "next": "16.5.1",
+    "nodemailer": "^10.6.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "^7.93.0",
@@ -53,6 +55,7 @@
     "@testing-library/react": "^16.3.3",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^24.19.4",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@typescript/native": "npm:typescript@^7.0.2",

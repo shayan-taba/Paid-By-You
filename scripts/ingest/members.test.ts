@@ -131,6 +131,15 @@ describe("mergeTermState", () => {
     ).toMatchObject({ status: "ended", ended_on: "2026-11-07", reason_for_leaving: "Defeated" });
   });
 
+  it("keeps the review reason when the file gives a date but no reason", () => {
+    expect(
+      mergeTermState({ vacatedOn: "2026-11-07", reasonForLeaving: null }, ended),
+    ).toMatchObject({
+      ended_on: "2026-11-07",
+      reason_for_leaving: "Not returned at 2026 election",
+    });
+  });
+
   it("keeps a flag while the file shows the term open, and clears it once vacated", () => {
     expect(mergeTermState({ vacatedOn: null, reasonForLeaving: null }, flagged)).toEqual(flagged);
     expect(

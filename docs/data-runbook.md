@@ -1,4 +1,4 @@
-# Data runbook: MPs and expense releases
+# Data runbook: MPs, expense releases and MPs' answers
 
 What to run, and how to decide each review item. Every command is one line; run them in order. Nothing reaches the public site without a `--commit` from me, and releases are saved unpublished.
 
@@ -22,6 +22,8 @@ pnpm releases
 pnpm releases publish 3f2a
 pnpm releases publish --all
 pnpm photos
+pnpm disclosure
+pnpm disclosure status <round>
 ```
 
 - `list` shows details and candidate MPs (with slugs for `--pick`). `find` looks up any MP's slug by part of a name.
@@ -67,6 +69,83 @@ Check the dry run's dates and MP count against the PDF before committing. Add ea
 pnpm releases
 pnpm releases publish --all
 ```
+
+### Each quarter: invitations to MPs
+
+After a release is published (`pnpm releases publish`), invite MPs about it within 7 days. Parliament and DIA are separate rounds; ministers get both. Every command below is a dry run unless it says `--send`.
+
+```
+pnpm disclosure prepare --source parliament --period 2027-01-01
+pnpm disclosure emails
+pnpm disclosure set-email <slug> <address>
+pnpm disclosure invite <round>
+pnpm disclosure invite <round> --test-to <your address>
+pnpm disclosure invite <round> --send
+```
+
+- `prepare` builds each sitting MP's questions from their published figures and flags figures above the comparison rule. It lists MPs with no official address: add each from their parliament.nz page with `set-email`, then run `prepare` again (it only adds what's missing).
+- Read the preview file the dry run writes, and send yourself one with `--test-to` before the first real send of a term.
+- `--send` starts the 21 days from the first email. It stops at the daily cap; run the same line the next day to finish. Nobody gets two.
+- If a run stops mid-send, it lists "unconfirmed" MPs. Check Brevo's log (Transactional, Logs) for each: if it went, `pnpm disclosure release <round> <slug> --was-sent`; if not, `pnpm disclosure release <round> <slug>` and run `--send` again.
+
+Day 14:
+
+```
+pnpm disclosure remind <round>
+pnpm disclosure remind <round> --send
+```
+
+Any time: `pnpm disclosure` (all rounds) and `pnpm disclosure status <round>` (each MP's status and what isn't described).
+
+### Testing invitations locally
+
+Locally, emails go to Mailpit (http://127.0.0.1:54324) and never leave the computer. MPs without an official address get a made-up `@mailpit.test` one for the test. In `.env.local` set `EMAIL_PROVIDER=mailpit`, `SITE_URL=http://localhost:3000` and the three `DISCLOSURE_*` lines from `.env.example`. Then:
+
+```
+pnpm db:stop
+pnpm db:start
+pnpm releases
+pnpm disclosure prepare --source parliament --test-round
+pnpm disclosure invite <round>
+pnpm disclosure invite <round> --send
+pnpm disclosure status <round>
+pnpm disclosure reply-template <round> <slug>
+pnpm disclosure enter data/disclosure/replies/<file>.json --sender-check passed
+pnpm disclosure status <round>
+pnpm disclosure remind <round>
+```
+
+- `db:stop` and `db:start` are needed once, to open Mailpit's SMTP port.
+- Real rounds start with Jan–Mar 2027, the 55th Parliament's first full quarter. Until that release is published, `--test-round` lets you prepare an earlier quarter. A test round is marked `(test)` in `pnpm disclosure`, and `invite` and `remind` will only send it to Mailpit on the local database.
+- To send a test round again, run `pnpm disclosure reset-test <round>`, then `invite <round> --send`. It puts the round back to unsent and the old links stop working. Answers already given stay, since answers are never deleted. A clean slate needs `pnpm db:reset`, which reloads the local database from scratch, so you'd import and publish again. `reset-test` refuses real rounds and any database that isn't local.
+- Add `--only <slug>` to `invite` or `remind` to send to one MP.
+- `prepare` uses the latest published release unless you give `--period`. If `pnpm releases` shows none published, publish one first.
+- Fill a few amounts into the reply file to see the "not described" figures change in `status`.
+- Test rounds stay in the local database for good, like real ones. Real rounds are only sent from the production database.
+
+### An MP's office replies by email
+
+1. Check the reply's headers (in Gmail, "Show original"): it must come from the MP's official address or one of their delegates, and show `DKIM: PASS` and `SPF: PASS` for parliament.govt.nz. If either fails, confirm with the office by phone or a fresh email first.
+2. Make the template, fill it in from the reply (amounts in cents, the purpose words listed in the file), and enter it. It's published at once.
+
+```
+pnpm disclosure reply-template <round> <slug>
+pnpm disclosure enter data/disclosure/replies/<file>.json --sender-check passed
+```
+
+Use `--sender-check confirmed` when the checks failed but the office confirmed. A declined reply: set `"kind": "declined"` in the file. A correction later in the quarter: enter a new file; it becomes a new version and the old one stays visible.
+
+### Withdrawing an answer, or staff access
+
+Only for a legal or privacy problem, or an answer the office says it didn't send. The reason is shown publicly, so keep it neutral.
+
+```
+pnpm disclosure withdraw <round> <slug> --reason "Named a third party"
+pnpm disclosure delegate add <slug> <address> --name "Staff name"
+pnpm disclosure delegate remove <slug> <address>
+```
+
+MPs add and remove their own staff once the portal is built; `delegate` is for when an office asks me to.
 
 ### Weekly check email
 
