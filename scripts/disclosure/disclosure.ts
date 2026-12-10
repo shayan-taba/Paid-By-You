@@ -12,6 +12,7 @@
  *   pnpm disclosure invite <round> --send                   sends, and starts the 21 days
  *   pnpm disclosure remind <round> [--send]                 day 14, only MPs who haven't answered
  *   ... invite or remind with --only <slug>                 just that MP
+ *   ... invite --send --skip-missing                        send although some MPs have no address
  *   pnpm disclosure status <round>                          every MP's status and remainder
  *   pnpm disclosure reply-template <round> <slug>           JSON to fill in from an emailed reply
  *   pnpm disclosure enter <file> --sender-check passed      or --sender-check confirmed
@@ -53,6 +54,7 @@ const { values: opts, positionals } = parseArgs({
     "was-sent": { type: "boolean", default: false },
     "test-round": { type: "boolean", default: false },
     only: { type: "string" },
+    "skip-missing": { type: "boolean", default: false },
   },
 });
 
@@ -219,7 +221,82 @@ async function prepare() {
   if (noEmail.length) {
     console.log(`${noEmail.length} have no official address yet (pnpm disclosure emails).`);
   }
+  await reportNotAsked(release.id, source, invites);
   console.log(`Next: pnpm disclosure invite ${id.slice(0, 8)}`);
+}
+
+/**
+ * MPs with spending in the release who weren't invited, and why. Only sitting MPs are asked
+ * (ADR-004), so MPs who have left are expected here. A flagged term, or a sitting MP with no
+ * open term, needs checking before the round is sent.
+ */
+async function reportNotAsked(releaseId: string, source: ExpenseSource, invites: Invite[]) {
+  const { data: totals, error } = await db
+    .from("expense_group_totals")
+    .select("mp_id, comparison_group, amount_cents")
+    .eq("release_id", releaseId)
+    .gt("amount_cents", 0)
+    .neq("comparison_group", "total");
+  if (error) throw error;
+  const invited = new Set(invites.map((i) => i.mpId));
+  const spent = new Set(totals.map((t) => t.mp_id as string));
+  const missing = [...spent].filter((m) => !invited.has(m));
+
+  // Sitting MPs with nothing to ask about in this release: for Parliament, mostly ministers,
+  // whose travel and accommodation DIA pays (ADR-016). They're asked in the executive round.
+  const { data: sitting, error: sErr } = await db
+    .from("mp_terms")
+    .select("mp_id, mps(slug)")
+    .is("ended_on", null)
+    .in("status", ["sworn_in", "elected"]);
+  if (sErr) throw sErr;
+  const nothing = [
+    ...new Map(
+      sitting
+        .filter((t) => !spent.has(t.mp_id as string))
+        .map((t) => [t.mp_id, (t.mps as unknown as { slug: string }).slug]),
+    ).values(),
+  ];
+  if (nothing.length) {
+    const who =
+      source === "parliament"
+        ? "mostly ministers, whose costs DIA pays (they're asked in the executive round), and MPs who weren't in Parliament yet"
+        : "MPs who weren't ministers that quarter";
+    console.log(`${nothing.length} sitting MPs have nothing to ask about in this release: ${who}.`);
+    console.log(`  ${nothing.sort().join(", ")}`);
+  }
+  if (!missing.length) return;
+  const [{ data: mps, error: mErr }, { data: terms, error: tErr }] = await Promise.all([
+    db.from("mps").select("id, slug").in("id", missing),
+    db
+      .from("mp_terms")
+      .select("mp_id, parliament_no, status, ended_on, reason_for_leaving, started_on")
+      .in("mp_id", missing)
+      .order("started_on", { ascending: false }),
+  ]);
+  if (mErr) throw mErr;
+  if (tErr) throw tErr;
+  const groups = new Map<string, string[]>();
+  for (const m of mps) {
+    const latest = terms.find((t) => t.mp_id === m.id);
+    const why = !latest
+      ? "no term on record"
+      : latest.status === "flagged"
+        ? `term flagged for checking (${latest.parliament_no}th Parliament)`
+        : latest.status === "ended"
+          ? `left Parliament${latest.reason_for_leaving ? ` (${String(latest.reason_for_leaving).toLowerCase()})` : ""}`
+          : "no open term";
+    groups.set(why, [...(groups.get(why) ?? []), m.slug as string]);
+  }
+  console.log(`${missing.length} MPs with spending in this release weren't asked:`);
+  for (const [why, slugs] of [...groups].sort((a, b) => b[1].length - a[1].length)) {
+    console.log(`  ${slugs.length} ${why}: ${slugs.sort().join(", ")}`);
+  }
+  if ([...groups.keys()].some((k) => !k.startsWith("left Parliament"))) {
+    console.log(
+      "  Check any that aren't 'left Parliament' (pnpm review), then run prepare again. It only adds what's missing.",
+    );
+  }
 }
 
 type Invite = {
@@ -444,6 +521,14 @@ async function invite() {
     return;
   }
   checkCanSend(r);
+  // The 21 days start at the first send, so an MP added later gets less time.
+  if (noEmail.length && !opts["skip-missing"]) {
+    throw new Error(
+      `${noEmail.length} invited MPs have no official address, so nothing was sent. ` +
+        "Add them with pnpm disclosure set-email <slug> <address>. To send to the rest anyway " +
+        "(anyone added later gets less of the 21 days), add --skip-missing.",
+    );
+  }
 
   if (!r.invited_at) {
     const { error } = await db

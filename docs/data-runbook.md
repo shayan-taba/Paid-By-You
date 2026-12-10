@@ -72,10 +72,16 @@ pnpm releases publish --all
 
 ### Each quarter: invitations to MPs
 
-After a release is published (`pnpm releases publish`), invite MPs about it within 7 days. Parliament and DIA are separate rounds; ministers get both. Every command below is a dry run unless it says `--send`.
+After a release is published (`pnpm releases publish`), invite MPs about it within 7 days. Every command below is a dry run unless it says `--send`.
+
+There are two rounds a quarter, one per source, each with its own 21 days:
+
+- **Parliament** (`--source parliament`): every sitting MP with Parliamentary Service figures above $0.
+- **Executive** (`--source executive`): ministers and under-secretaries, about their DIA figures. While someone is a minister, DIA pays their travel and accommodation, so their Parliament row is $0 and the Parliament round has nothing to ask them (ADR-016). This round is how ministers are asked. DIA usually publishes a little after Parliament, so run it when the DIA release is published.
 
 ```
 pnpm disclosure prepare --source parliament --period 2027-01-01
+pnpm disclosure prepare --source executive --period 2027-01-01
 pnpm disclosure emails
 pnpm disclosure set-email <slug> <address>
 pnpm disclosure invite <round>
@@ -84,6 +90,10 @@ pnpm disclosure invite <round> --send
 ```
 
 - `prepare` builds each sitting MP's questions from their published figures and flags figures above the comparison rule. It lists MPs with no official address: add each from their parliament.nz page with `set-email`, then run `prepare` again (it only adds what's missing).
+- `prepare` also lists who wasn't asked and why: MPs who left Parliament (expected), terms flagged for checking or with no open term (check with `pnpm review` before sending), and sitting MPs with nothing to ask about, such as ministers in the Parliament round, since DIA pays their costs.
+- `invite --send` on a real round refuses to send while any invited MP has no address, because the 21 days start at the first send. `pnpm disclosure invite <round> --send --skip-missing` sends to the rest anyway; anyone added later gets less of the 21 days.
+- `--only <slug>` on `invite` or `remind` sends to one MP.
+- Run the `invite` lines once for each round: `pnpm disclosure` lists both rounds' ids.
 - Read the preview file the dry run writes, and send yourself one with `--test-to` before the first real send of a term.
 - `--send` starts the 21 days from the first email. It stops at the daily cap; run the same line the next day to finish. Nobody gets two.
 - If a run stops mid-send, it lists "unconfirmed" MPs. Check Brevo's log (Transactional, Logs) for each: if it went, `pnpm disclosure release <round> <slug> --was-sent`; if not, `pnpm disclosure release <round> <slug>` and run `--send` again.
@@ -106,6 +116,7 @@ pnpm db:stop
 pnpm db:start
 pnpm releases
 pnpm disclosure prepare --source parliament --test-round
+pnpm disclosure prepare --source executive --test-round
 pnpm disclosure invite <round>
 pnpm disclosure invite <round> --send
 pnpm disclosure status <round>
@@ -116,6 +127,7 @@ pnpm disclosure remind <round>
 ```
 
 - `db:stop` and `db:start` are needed once, to open Mailpit's SMTP port.
+- Each `prepare` prints its round id. The Parliament round has no ministers (their Parliament figures are $0); the executive round is the one that emails them. Run the `invite` lines for each round you want to test.
 - Real rounds start with Jan–Mar 2027, the 55th Parliament's first full quarter. Until that release is published, `--test-round` lets you prepare an earlier quarter. A test round is marked `(test)` in `pnpm disclosure`, and `invite` and `remind` will only send it to Mailpit on the local database.
 - To send a test round again, run `pnpm disclosure reset-test <round>`, then `invite <round> --send`. It puts the round back to unsent and the old links stop working. Answers already given stay, since answers are never deleted. A clean slate needs `pnpm db:reset`, which reloads the local database from scratch, so you'd import and publish again. `reset-test` refuses real rounds and any database that isn't local.
 - Add `--only <slug>` to `invite` or `remind` to send to one MP.
