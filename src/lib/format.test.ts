@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDollars, formatPeriod, ordinal } from "./format";
+import { formatDollars, formatNzDate, formatPeriod, ordinal } from "./format";
 
 describe("format", () => {
   it("rounds to whole dollars", () => {
@@ -12,5 +12,12 @@ describe("format", () => {
   });
   it("writes ordinals", () => {
     expect([53, 54, 55, 111, 112].map(ordinal)).toEqual(["53rd", "54th", "55th", "111th", "112th"]);
+  });
+});
+
+describe("formatNzDate", () => {
+  it("gives the New Zealand date, not the UTC one", () => {
+    expect(formatNzDate("2027-05-02T21:00:00Z")).toBe("3 May 2027");
+    expect(formatNzDate("2026-12-31T10:59:59Z")).toBe("31 Dec 2026");
   });
 });

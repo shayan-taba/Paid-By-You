@@ -74,14 +74,12 @@ pnpm releases publish --all
 
 After a release is published (`pnpm releases publish`), invite MPs about it within 7 days. Every command below is a dry run unless it says `--send`.
 
-There are two rounds a quarter, one per source, each with its own 21 days:
+There's one round a quarter, for the Parliament release: every sitting MP with Parliamentary Service figures above $0 is invited.
 
-- **Parliament** (`--source parliament`): every sitting MP with Parliamentary Service figures above $0.
-- **Executive** (`--source executive`): ministers and under-secretaries, about their DIA figures. While someone is a minister, DIA pays their travel and accommodation, so their Parliament row is $0 and the Parliament round has nothing to ask them (ADR-016). This round is how ministers are asked. DIA usually publishes a little after Parliament, so run it when the DIA release is published.
+Ministers aren't asked about their DIA figures in v1 (ADR-016, change of 10 December 2026). While someone is a minister, DIA pays their travel and accommodation, so their Parliament row is usually $0 and they often get no invitation. Their pages show the DIA figures as "Not asked", with a note. Ministers with Parliament figures above $0, for example from before they became ministers, are invited like any MP. `prepare --source executive` refuses.
 
 ```
 pnpm disclosure prepare --source parliament --period 2027-01-01
-pnpm disclosure prepare --source executive --period 2027-01-01
 pnpm disclosure emails
 pnpm disclosure set-email <slug> <address>
 pnpm disclosure invite <round>
@@ -90,10 +88,9 @@ pnpm disclosure invite <round> --send
 ```
 
 - `prepare` builds each sitting MP's questions from their published figures and flags figures above the comparison rule. It lists MPs with no official address: add each from their parliament.nz page with `set-email`, then run `prepare` again (it only adds what's missing).
-- `prepare` also lists who wasn't asked and why: MPs who left Parliament (expected), terms flagged for checking or with no open term (check with `pnpm review` before sending), and sitting MPs with nothing to ask about, such as ministers in the Parliament round, since DIA pays their costs.
+- `prepare` also lists who wasn't asked and why: MPs who left Parliament (expected), terms flagged for checking or with no open term (check with `pnpm review` before sending), and sitting MPs with nothing to ask about, such as ministers, whose costs DIA pays (not asked in v1).
 - `invite --send` on a real round refuses to send while any invited MP has no address, because the 21 days start at the first send. `pnpm disclosure invite <round> --send --skip-missing` sends to the rest anyway; anyone added later gets less of the 21 days.
 - `--only <slug>` on `invite` or `remind` sends to one MP.
-- Run the `invite` lines once for each round: `pnpm disclosure` lists both rounds' ids.
 - Read the preview file the dry run writes, and send yourself one with `--test-to` before the first real send of a term.
 - `--send` starts the 21 days from the first email. It stops at the daily cap; run the same line the next day to finish. Nobody gets two.
 - If a run stops mid-send, it lists "unconfirmed" MPs. Check Brevo's log (Transactional, Logs) for each: if it went, `pnpm disclosure release <round> <slug> --was-sent`; if not, `pnpm disclosure release <round> <slug>` and run `--send` again.
@@ -116,7 +113,6 @@ pnpm db:stop
 pnpm db:start
 pnpm releases
 pnpm disclosure prepare --source parliament --test-round
-pnpm disclosure prepare --source executive --test-round
 pnpm disclosure invite <round>
 pnpm disclosure invite <round> --send
 pnpm disclosure status <round>
@@ -127,12 +123,33 @@ pnpm disclosure remind <round>
 ```
 
 - `db:stop` and `db:start` are needed once, to open Mailpit's SMTP port.
-- Each `prepare` prints its round id. The Parliament round has no ministers (their Parliament figures are $0); the executive round is the one that emails them. Run the `invite` lines for each round you want to test.
+- `prepare` prints the round id. Ministers are usually missing from it, because their Parliament figures are $0 and their DIA figures aren't asked about in v1.
 - Real rounds start with Jan–Mar 2027, the 55th Parliament's first full quarter. Until that release is published, `--test-round` lets you prepare an earlier quarter. A test round is marked `(test)` in `pnpm disclosure`, and `invite` and `remind` will only send it to Mailpit on the local database.
 - To send a test round again, run `pnpm disclosure reset-test <round>`, then `invite <round> --send`. It puts the round back to unsent and the old links stop working. Answers already given stay, since answers are never deleted. A clean slate needs `pnpm db:reset`, which reloads the local database from scratch, so you'd import and publish again. `reset-test` refuses real rounds and any database that isn't local.
 - Add `--only <slug>` to `invite` or `remind` to send to one MP.
 - `prepare` uses the latest published release unless you give `--period`. If `pnpm releases` shows none published, publish one first.
 - Fill a few amounts into the reply file to see the "not described" figures change in `status`.
+
+### Testing the answer form locally
+
+Everything goes to Mailpit, including the 6-digit sign-in codes. `.env.local` needs the lines from "Testing invitations locally", plus `SUPABASE_SECRET_KEY` (for adding staff).
+
+```
+pnpm db:start
+pnpm disclosure reset-test <round>
+pnpm disclosure invite <round> --send --only <slug>
+pnpm dev
+```
+
+1. Open Mailpit (http://127.0.0.1:54324) and the invitation to `<slug>@mailpit.test`. Click its link: the page shows the figures and questions without signing in.
+2. Enter `<slug>@mailpit.test` in "Answer online". The code arrives in Mailpit. Enter it to open the form.
+3. Fill a line or two and watch "Not yet described" change. Wellington accommodation has no lines: pick an arrangement, and pick "Other" without saying what it is to see it refused. On a line, choose "Other" without a description to see that refused too. Save a draft, reload, and check it's still there.
+4. Submit. Check the MP's page (`/mps/<slug>`), its latest-quarter card, and the quarter page (`/mps/<slug>/<year>-q<n>`), which shows the answer.
+5. Change an amount and publish the update: the quarter page shows version 2, with version 1 under "Earlier versions".
+6. From "Your office", open "Staff who can answer for you" and add a staff member with any `@mailpit.test` address. Their notice arrives in Mailpit. Sign out, then sign in as them: they can answer, but can't add staff.
+7. Withdraw the answer from the form page, with a reason. The public pages show it as withdrawn.
+
+Sending marks the MP's address as able to sign in. For a test round that's a made-up `@mailpit.test` address; for a real round it's the official address you set with `set-email`.
 - Test rounds stay in the local database for good, like real ones. Real rounds are only sent from the production database.
 
 ### An MP's office replies by email

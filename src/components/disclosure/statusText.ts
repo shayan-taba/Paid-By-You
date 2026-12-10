@@ -1,0 +1,21 @@
+import type { InvitationView } from "@/lib/data/disclosure";
+import { formatNzDate as day } from "@/lib/format";
+
+/** The public status of an invitation, in plain words (ADR-006). */
+export function statusText(v: InvitationView): string {
+  const latest = v.versions[0];
+  switch (v.status) {
+    case "answered":
+      return `Answered on ${day(latest!.submittedAt)}`;
+    case "answered_late":
+      return `Answered on ${day(latest!.submittedAt)}, after the deadline`;
+    case "declined":
+      return `Declined to answer on ${day(latest!.submittedAt)}`;
+    case "withdrawn":
+      return `Answer withdrawn on ${day(latest!.withdrawnAt!)}: ${latest!.withdrawnReason}`;
+    case "no_response":
+      return `No response by the deadline, ${day(v.round.deadlineAt!)}`;
+    default:
+      return `Invited. Answers are due by ${day(v.round.deadlineAt!)}`;
+  }
+}

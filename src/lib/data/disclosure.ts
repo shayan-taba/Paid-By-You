@@ -1,0 +1,263 @@
+/**
+ * Voluntary disclosure data for the site: invitations, questions and published answers
+ * (ADR-001 to ADR-006, ADR-017). Public reads use the publishable key and see only what row
+ * level security allows: sent invitations, their questions, and every submitted version.
+ */
+import { dbError } from "@/lib/data/db-error";
+import { cacheLife, cacheTag } from "next/cache";
+import { connection } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ExpenseGroup, ExpenseSource } from "@/lib/data/expense-columns";
+import { createPublicClient } from "@/lib/supabase/public";
+import { ASKED_GROUPS, type Answer, type BlockAnswer, type Entry } from "@/lib/validation/answer";
+
+export type Block = {
+  group: ExpenseGroup;
+  officialCents: number;
+  outlier: boolean;
+  outlierRule: string | null;
+};
+
+export type Round = {
+  id: string;
+  source: ExpenseSource;
+  periodStart: string;
+  periodEnd: string;
+  invitedAt: string | null;
+  deadlineAt: string | null;
+  closesAt: string | null;
+};
+
+export type Status =
+  "invited" | "answered" | "answered_late" | "declined" | "no_response" | "withdrawn";
+
+export type AnswerVersion = {
+  id: number;
+  version: number;
+  kind: "answered" | "declined";
+  channel: "form" | "email";
+  submittedAt: string;
+  afterDeadline: boolean;
+  withdrawnAt: string | null;
+  withdrawnReason: string | null;
+  answer: Answer;
+};
+
+export type InvitationView = {
+  invitationId: string;
+  mpId: string;
+  round: Round;
+  status: Status;
+  isOpen: boolean;
+  blocks: Block[];
+  /** Newest first. */
+  versions: AnswerVersion[];
+};
+
+type Db = SupabaseClient;
+
+function check<T>(r: { data: T | null; error: unknown }): T {
+  if (r.error) throw dbError(r.error as never);
+  return r.data as T;
+}
+
+async function loadBlocks(db: Db, invitationIds: string[]) {
+  if (!invitationIds.length) return new Map<string, Block[]>();
+  const rows = check(
+    await db
+      .from("disclosure_blocks")
+      .select("invitation_id, comparison_group, official_cents, outlier, outlier_rule")
+      .in("invitation_id", invitationIds),
+  ) as {
+    invitation_id: string;
+    comparison_group: ExpenseGroup;
+    official_cents: number;
+    outlier: boolean;
+    outlier_rule: string | null;
+  }[];
+  const out = new Map<string, Block[]>();
+  for (const r of rows) {
+    const list = out.get(r.invitation_id) ?? [];
+    list.push({
+      group: r.comparison_group,
+      officialCents: Number(r.official_cents),
+      outlier: r.outlier,
+      outlierRule: r.outlier_rule,
+    });
+    out.set(r.invitation_id, list);
+  }
+  for (const list of out.values()) {
+    list.sort((a, b) => ASKED_GROUPS.indexOf(a.group) - ASKED_GROUPS.indexOf(b.group));
+  }
+  return out;
+}
+
+async function loadVersions(db: Db, invitationIds: string[]) {
+  const out = new Map<string, AnswerVersion[]>();
+  if (!invitationIds.length) return out;
+  const answers = check(
+    await db
+      .from("answers")
+      .select(
+        "id, invitation_id, version, kind, channel, note, family_trips, submitted_at, after_deadline",
+      )
+      .in("invitation_id", invitationIds)
+      .order("version", { ascending: false }),
+  ) as {
+    id: number;
+    invitation_id: string;
+    version: number;
+    kind: "answered" | "declined";
+    channel: "form" | "email";
+    note: string | null;
+    family_trips: number | null;
+    submitted_at: string;
+    after_deadline: boolean;
+  }[];
+  if (!answers.length) return out;
+  const ids = answers.map((a) => a.id);
+  const [entries, notes, withdrawals] = await Promise.all([
+    db
+      .from("answer_entries")
+      .select(
+        "answer_id, comparison_group, position, amount_cents, purpose, trips, nights, regions, detail, arrangement",
+      )
+      .in("answer_id", ids)
+      .order("position"),
+    db
+      .from("answer_block_notes")
+      .select(
+        "answer_id, comparison_group, outlier_reason, outlier_detail, arrangement, arrangement_detail",
+      )
+      .in("answer_id", ids),
+    db.from("answer_withdrawals").select("answer_id, withdrawn_at, reason").in("answer_id", ids),
+  ]);
+  const entryRows = check(entries) as ({ answer_id: number; comparison_group: string } & Entry)[];
+  const noteRows = check(notes) as ({ answer_id: number; comparison_group: string } & Omit<
+    BlockAnswer,
+    "entries"
+  >)[];
+  const wRows = check(withdrawals) as { answer_id: number; withdrawn_at: string; reason: string }[];
+
+  for (const a of answers) {
+    const blocks: Answer["blocks"] = {};
+    const block = (g: string) => (blocks[g] ??= { entries: [] });
+    for (const e of entryRows.filter((x) => x.answer_id === a.id)) {
+      block(e.comparison_group).entries.push({
+        amount_cents: Number(e.amount_cents),
+        purpose: e.purpose,
+        trips: e.trips,
+        nights: e.nights,
+        regions: e.regions ?? undefined,
+        detail: e.detail ?? undefined,
+        arrangement: e.arrangement ?? undefined,
+      });
+    }
+    for (const n of noteRows.filter((x) => x.answer_id === a.id)) {
+      const b = block(n.comparison_group);
+      if (n.arrangement) b.arrangement = n.arrangement;
+      if (n.arrangement_detail) b.arrangement_detail = n.arrangement_detail;
+      if (n.outlier_reason) b.outlier_reason = n.outlier_reason;
+      if (n.outlier_detail) b.outlier_detail = n.outlier_detail;
+    }
+    const w = wRows.find((x) => x.answer_id === a.id);
+    const list = out.get(a.invitation_id) ?? [];
+    list.push({
+      id: a.id,
+      version: a.version,
+      kind: a.kind,
+      channel: a.channel,
+      submittedAt: a.submitted_at,
+      afterDeadline: a.after_deadline,
+      withdrawnAt: w?.withdrawn_at ?? null,
+      withdrawnReason: w?.reason ?? null,
+      answer: {
+        blocks,
+        family_trips: a.family_trips,
+        note: a.note ?? undefined,
+      },
+    });
+    out.set(a.invitation_id, list);
+  }
+  return out;
+}
+
+type StatusRow = {
+  invitation_id: string;
+  round_id: string;
+  mp_id: string;
+  source: ExpenseSource;
+  period_start: string;
+  period_end: string;
+  invited_at: string | null;
+  deadline_at: string | null;
+  closes_at: string | null;
+  status: Status;
+  is_open: boolean;
+};
+
+async function buildViews(db: Db, rows: StatusRow[]): Promise<InvitationView[]> {
+  const ids = rows.map((r) => r.invitation_id);
+  const [blocks, versions] = await Promise.all([loadBlocks(db, ids), loadVersions(db, ids)]);
+  return rows.map((r) => ({
+    invitationId: r.invitation_id,
+    mpId: r.mp_id,
+    round: {
+      id: r.round_id,
+      source: r.source,
+      periodStart: r.period_start,
+      periodEnd: r.period_end,
+      invitedAt: r.invited_at,
+      deadlineAt: r.deadline_at,
+      closesAt: r.closes_at,
+    },
+    status: r.status,
+    isOpen: r.is_open,
+    blocks: blocks.get(r.invitation_id) ?? [],
+    versions: versions.get(r.invitation_id) ?? [],
+  }));
+}
+
+const STATUS_COLUMNS =
+  "invitation_id, round_id, mp_id, source, period_start, period_end, invited_at, deadline_at, closes_at, status, is_open";
+
+/** Every invitation an MP has been sent, with its answers. Public. */
+export async function getMpInvitations(mpId: string): Promise<InvitationView[]> {
+  "use cache";
+  // Short: a submission is published at once (ADR-006), and actions also clear this tag.
+  cacheLife("minutes");
+  cacheTag("answers", `answers:${mpId}`);
+  const db = createPublicClient();
+  const rows = check(
+    await db.from("invitation_status").select(STATUS_COLUMNS).eq("mp_id", mpId),
+  ) as StatusRow[];
+  return buildViews(db, rows);
+}
+
+/** One invitation, read with the caller's own client (an office member's session). */
+export async function getInvitation(db: Db, invitationId: string) {
+  const rows = check(
+    await db.from("invitation_status").select(STATUS_COLUMNS).eq("invitation_id", invitationId),
+  ) as StatusRow[];
+  if (!rows.length) return null;
+  return (await buildViews(db, rows))[0]!;
+}
+
+/** The invitation a link token opens, or null once the link no longer works. */
+export async function getInvitationForToken(token: string) {
+  // Per request, never prerendered: the Supabase client reads the clock.
+  await connection();
+  if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
+  const db = createPublicClient();
+  const hit = check(await db.rpc("invitation_for_token", { token })) as {
+    invitation_id: string;
+    mp_id: string;
+  }[];
+  if (!hit.length) return null;
+  const view = await getInvitation(db, hit[0]!.invitation_id);
+  if (!view) return null;
+  const mp = check(
+    await db.from("mps_public").select("slug, full_name").eq("id", view.mpId).single(),
+  ) as { slug: string; full_name: string };
+  return { ...view, mp };
+}

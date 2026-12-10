@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   buildDirectory,
   buildSpending,
+  allNil,
   coveredByDia,
+  latestQuarter,
+  quarterByKey,
+  quarterKey,
   sortName,
   type ColumnRow,
+  type QuarterFigures,
   type ReleaseRow,
   type TermRow,
 } from "./public-model";
@@ -183,5 +188,35 @@ describe("buildSpending", () => {
   it("explains a nil parliamentary quarter when DIA paid", () => {
     const p = result.find((q) => q.source === "parliament")!;
     expect(coveredByDia(p, result)).toBe(true);
+  });
+});
+
+describe("quarters on the page", () => {
+  const q = (source: QuarterFigures["source"], start: string, end: string, total: number) =>
+    ({ source, periodStart: start, periodEnd: end, groups: { total } }) as QuarterFigures;
+  const spending = [
+    q("executive", "2026-07-01", "2026-09-30", 4346000),
+    q("parliament", "2026-07-01", "2026-09-30", 0),
+    q("parliament", "2026-04-01", "2026-06-30", 0),
+    q("executive", "2023-11-27", "2023-12-31", 120000),
+  ];
+
+  it("names a quarter by the calendar quarter it ends in, partial quarters too", () => {
+    expect(quarterKey("2026-09-30")).toBe("2026-q3");
+    expect(quarterKey("2023-12-31")).toBe("2023-q4");
+    expect(quarterByKey(spending, "2023-q4")).toHaveLength(1);
+    expect(quarterByKey(spending, "2023-Q4")).toEqual([]);
+    expect(quarterByKey(spending, "../x")).toEqual([]);
+  });
+
+  it("finds the latest quarter across sources", () => {
+    expect(latestQuarter(spending).map((x) => x.source)).toEqual(["executive", "parliament"]);
+    expect(latestQuarter([])).toEqual([]);
+  });
+
+  it("spots a source that is nil every quarter", () => {
+    expect(allNil(spending.filter((x) => x.source === "parliament"))).toBe(true);
+    expect(allNil(spending.filter((x) => x.source === "executive"))).toBe(false);
+    expect(allNil([])).toBe(false);
   });
 });

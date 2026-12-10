@@ -4,6 +4,7 @@
 // Compares the rows with the open terms in the database, flags terms whose MP has left the
 // page, and emails me any differences. It never ends a term or creates an MP: I confirm a
 // departure by hand, or the next Member Terms CSV does.
+import { dbError } from "@/lib/data/db-error";
 import { z } from "zod";
 import { lastCheck, recordCheck } from "@/lib/data/checks";
 import { isAuthorised } from "@/lib/data/cron-auth";
@@ -93,7 +94,7 @@ export async function POST(request: Request) {
     )
     .is("ended_on", null)
     .in("status", ["elected", "sworn_in", "flagged"]);
-  if (error) throw error;
+  if (error) throw dbError(error);
   const { data: ids, error: idErr } = await db
     .from("mp_identifiers")
     .select("mp_id, value")

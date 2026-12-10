@@ -2,6 +2,7 @@
  * Records each scheduled check in source_checks and decides when to email me:
  * on any change, and on the first failure in a row (not every day it stays broken).
  */
+import { dbError } from "@/lib/data/db-error";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendReport, type Report } from "./notify";
 
@@ -24,7 +25,7 @@ export async function lastCheck(db: SupabaseClient, source: CheckSource) {
     .order("checked_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data as { ok: boolean; fingerprint: string | null; checked_at: string } | null;
 }
 
@@ -49,7 +50,7 @@ export async function recordCheck(
     summary: result.summary ?? {},
     notified,
   });
-  if (error) throw error;
+  if (error) throw dbError(error);
   return { notified };
 }
 
@@ -63,6 +64,6 @@ export async function lastOkAt(db: SupabaseClient, source: CheckSource): Promise
     .order("checked_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data ? new Date(data.checked_at as string) : null;
 }

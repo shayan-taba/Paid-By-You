@@ -62,10 +62,17 @@ describe("invitation email", () => {
     expect(text).toContain("https://example.nz/about");
   });
 
-  it("asks for one line per part, with an example", () => {
-    expect(text).toContain("Split it into up to 5 parts, one line each");
-    expect(text).toContain("main NZ regions, short description.");
+  it("asks for up to 5 lines, with an example", () => {
+    expect(text).toContain("Up to 5 lines, each with: amount, purpose, number of trips");
+    expect(text).toContain("For example: $1,240");
+    expect(text).toContain("That covers the whole figure.");
     expect(text).toContain('always when the purpose is "other"');
+  });
+
+  it("acknowledges nil figures without asking about them", () => {
+    expect(text).toContain(
+      "Nil this quarter, so nothing to explain: Other accommodation, Overseas travel (reported separately).",
+    );
   });
 
   it("has one plain link and no tracking", () => {

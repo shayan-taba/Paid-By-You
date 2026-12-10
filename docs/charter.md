@@ -25,7 +25,7 @@ Dec 8, 2026
 | Reach | At least 1 media story citing the site |
 | Right of reply | Every MP is invited to respond before their quarter page is published |
 
-**In scope (first release).** Parliamentary Service quarterly expenses, DIA ministerial expenses, per-MP profile pages, comparisons and outlier flags, a fixed quarterly question set, published answers and a response-rate table.
+**In scope (first release).** Parliamentary Service quarterly expenses, DIA ministerial expenses, per-MP profile pages, comparisons and outlier flags, a fixed quarterly question set on Parliamentary Service figures, published answers and a response-rate table. Ministers' DIA figures are shown but not asked about in v1 (ADR-016).
 
 **Out of scope.** Itineraries, real-time locations or names of family members. Free-text public Q&A between citizens and MPs. Political commentary or ratings of MPs. Local government and other countries. Paid features.
 
