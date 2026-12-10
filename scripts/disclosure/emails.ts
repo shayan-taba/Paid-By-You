@@ -3,12 +3,9 @@
  * attachments, no tracking or shortened links, the same sender every time. The tone is calm
  * and factual: it says what happens, never threatens.
  */
-import {
-  GROUP_NAMES,
-  type ExpenseGroup,
-  type ExpenseSource,
-} from "../../src/lib/data/expense-columns";
+import { type ExpenseGroup, type ExpenseSource } from "../../src/lib/data/expense-columns";
 import { formatDollars, formatPeriod } from "../../src/lib/format";
+import { ASKED_GROUPS, QUESTION_NAMES } from "../../src/lib/validation/answer";
 
 export type Block = {
   group: ExpenseGroup;
@@ -74,32 +71,32 @@ const PURPOSES: Record<ExpenseSource, string> = {
 };
 
 function blockQuestion(b: Block, source: ExpenseSource): string[] {
-  const lines = [`${GROUP_NAMES[b.group]}: ${formatDollars(b.officialCents)}`];
+  const lines = [`${QUESTION_NAMES[b.group]}: ${formatDollars(b.officialCents)}`];
   if (b.group === "accommodation_wellington") {
-    lines.push("   Is it owned, rented, a hotel, or other?");
+    lines.push("   Is it owned, rented, a hotel, or other? That covers the whole figure.");
     lines.push(
-      "   If you'd like, split it into parts, one line each: amount, purpose, short description.",
+      '   Anything else worth knowing, such as a change during the quarter. Needed if you answer "other".',
     );
   } else if (b.group === "accommodation_other") {
     lines.push(
-      "   Split it into up to 5 parts, one line each: amount, purpose, nights, NZ region, short description.",
+      "   Up to 5 lines, each with: amount, purpose, nights, hotel/rented/owned, NZ region, short description.",
     );
     lines.push(
-      "   For example: $450, select committee, 3 nights, Otago, Finance and Expenditure Committee hearings",
+      "   For example: $860, select committee, 4 nights, hotel, Otago, Finance and Expenditure Committee hearings in Dunedin",
     );
   } else if (b.group === "travel") {
     lines.push(
-      "   Split it into up to 5 parts, one line each: amount, purpose, number of trips, main NZ regions, short description.",
+      "   Up to 5 lines, each with: amount, purpose, number of trips, where in NZ (main regions), short description.",
     );
     lines.push(
-      "   For example: $6,000, electorate, 14 trips, Northland, weekly flights home for electorate clinics",
+      "   For example: $1,240, electorate, 6 trips, Northland, flights to Kaitaia for electorate clinics",
     );
     if (source === "executive") {
       lines.push("   Roughly what share was for the minister, staff and spouse?");
     }
   } else if (b.group === "reported_separately") {
     lines.push(
-      "   One line per international trip: amount, purpose, country or region, and the outcome in a sentence or two.",
+      "   One line per overseas trip: amount, purpose, country or region, and the outcome in a sentence or two.",
     );
   }
   if (b.outlier && b.outlierRule) {
@@ -121,6 +118,14 @@ export function invitationEmail(
     const [first, ...rest] = blockQuestion(b, e.source);
     questions.push(`${i + 1}. ${first}`, ...rest);
   });
+  const nil = ASKED_GROUPS.filter((g) => !e.blocks.some((b) => b.group === g));
+  if (nil.length) {
+    questions.push(
+      "",
+      `Nil this quarter, so nothing to explain: ${nil.map((g) => QUESTION_NAMES[g]).join(", ")}.`,
+      "",
+    );
+  }
   let n = e.blocks.length;
   if (e.source === "parliament") {
     questions.push(`${++n}. Family travel: how many trips did family members take this quarter?`);

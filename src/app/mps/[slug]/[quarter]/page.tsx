@@ -4,11 +4,15 @@ import { notFound } from "next/navigation";
 import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
-import { Explanation } from "@/components/Explanation";
+import { AnswerBlocks } from "@/components/disclosure/AnswerBlocks";
+import { currentAnswer } from "@/components/disclosure/remainderTotal";
+import { statusText } from "@/components/disclosure/statusText";
+import { Explanation, invitationFor } from "@/components/Explanation";
+import { getMpInvitations, type InvitationView } from "@/lib/data/disclosure";
 import { notes, SOURCE } from "@/components/SourceSpending";
 import { quarterByKey, type QuarterFigures } from "@/lib/data/public-model";
 import { getProfile } from "@/lib/data/public-data";
-import { formatDollars, formatPeriod } from "@/lib/format";
+import { formatDollars, formatNzDate, formatPeriod } from "@/lib/format";
 
 const GROUPS = [
   ["accommodation_wellington", "Wellington accommodation"],
@@ -36,6 +40,7 @@ async function Quarter({ slug, quarter }: { slug: string; quarter: string }) {
   const quarters = quarterByKey(profile.spending, quarter);
   if (!quarters.length) notFound();
   const { mp, spending } = profile;
+  const invitations = await getMpInvitations(mp.id);
   const first = quarters[0]!;
 
   return (
@@ -52,7 +57,13 @@ async function Quarter({ slug, quarter }: { slug: string; quarter: string }) {
         earlier quarters.
       </Typography>
       {quarters.map((q) => (
-        <SourceQuarter key={q.releaseId} q={q} all={spending} slug={slug} />
+        <SourceQuarter
+          key={q.releaseId}
+          q={q}
+          all={spending}
+          slug={slug}
+          invitations={invitations}
+        />
       ))}
     </article>
   );
@@ -62,10 +73,12 @@ function SourceQuarter({
   q,
   all,
   slug,
+  invitations,
 }: {
   q: QuarterFigures;
   all: QuarterFigures[];
   slug: string;
+  invitations: InvitationView[];
 }) {
   const text = SOURCE[q.source];
   const headingId = `${q.source}-heading`;
@@ -101,9 +114,10 @@ function SourceQuarter({
       )}
 
       <div className="mb-6 max-w-3xl rounded bg-[#F4F5F7] px-4 py-3 text-[0.9375rem]">
-        <Explanation q={q} all={all} slug={slug} />
+        <Explanation q={q} all={all} slug={slug} invitations={invitations} />
         {text.notAsked && <p className="mt-2 mb-0">{text.notAsked}</p>}
       </div>
+      <OfficeAnswer inv={invitationFor(q, invitations)} source={q.source} />
 
       <Typography variant="h3" component="h3" gutterBottom>
         Every column as published
@@ -133,5 +147,50 @@ export default function QuarterPage({ params }: PageProps<"/mps/[slug]/[quarter]
         <Quarter slug={slug} quarter={quarter} />
       ))}
     </Suspense>
+  );
+}
+
+/** The office's own statement, with every earlier version (charter P3, M5). */
+function OfficeAnswer({ inv, source }: { inv?: InvitationView; source: string }) {
+  if (!inv || !inv.versions.length) return null;
+  const current = currentAnswer(inv);
+  const earlier = inv.versions.filter((v) => v !== current && v.kind === "answered");
+  return (
+    <section
+      id={`answer-${source}`}
+      aria-labelledby={`answer-${source}-heading`}
+      className="mb-8 scroll-mt-6"
+    >
+      <Typography variant="h3" component="h3" id={`answer-${source}-heading`} gutterBottom>
+        The office&apos;s explanation
+      </Typography>
+      <Typography variant="body2" color="text.secondary" className="mb-4">
+        {statusText(inv)}.
+        {current &&
+          ` The MP's office's own statement${current.channel === "email" ? ", sent by email and entered by us" : ""}${
+            current.version > 1 ? `, version ${current.version}` : ""
+          }.`}
+      </Typography>
+      {current && <AnswerBlocks blocks={inv.blocks} answer={current.answer} />}
+      {earlier.length > 0 && (
+        <details className="mt-6">
+          <summary className="cursor-pointer text-[0.9375rem] font-medium">
+            Earlier versions ({earlier.length})
+          </summary>
+          <ol className="m-0 mt-3 flex list-none flex-col gap-5 p-0">
+            {earlier.map((v) => (
+              <li key={v.id} className="rounded border border-[#D5D9DE] p-4">
+                <p className="mt-0 font-semibold">
+                  Version {v.version}, {formatNzDate(v.submittedAt)}
+                  {v.withdrawnAt &&
+                    `: withdrawn ${formatNzDate(v.withdrawnAt)}. ${v.withdrawnReason}`}
+                </p>
+                {!v.withdrawnAt && <AnswerBlocks blocks={inv.blocks} answer={v.answer} />}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </section>
   );
 }

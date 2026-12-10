@@ -571,7 +571,8 @@ async function invite() {
       );
       break;
     }
-    if (!i.email!.endsWith("@mailpit.test")) await ensureMpOffice(i.mpId, i.email!);
+    // Gives the address a sign-in for the answer form (a made-up Mailpit one in local tests).
+    await ensureMpOffice(i.mpId, i.email!);
     const token = newToken();
     // Claim the row first, so a second run can't email the same MP.
     const { data: claimed, error } = await db
@@ -800,19 +801,20 @@ async function replyTemplate() {
   if (!i) throw new Error(`${slug} isn't invited in this round`);
   const blocks: Record<string, unknown> = {};
   for (const b of i.blocks) {
+    const line = {
+      amount_cents: 0,
+      purpose: "electorate",
+      trips: null,
+      nights: null,
+      regions: "",
+      detail: "",
+      ...(b.group === "accommodation_other" ? { arrangement: null } : {}),
+    };
     blocks[b.group] = {
       official: formatDollars(b.officialCents),
-      entries: [
-        {
-          amount_cents: 0,
-          purpose: "electorate",
-          trips: null,
-          nights: null,
-          regions: "",
-          detail: "",
-        },
-      ],
-      ...(b.group === "accommodation_wellington" ? { arrangement: null } : {}),
+      ...(b.group === "accommodation_wellington"
+        ? { arrangement: null, arrangement_detail: "" }
+        : { entries: [line] }),
       ...(b.outlier ? { outlier_reason: null, outlier_detail: "" } : {}),
       ...(r.source === "executive" && b.group === "travel"
         ? { share_minister: null, share_staff: null, share_spouse: null }
@@ -832,7 +834,7 @@ async function replyTemplate() {
         ...(r.source === "parliament" ? { family_trips: null } : {}),
         blocks,
         _help:
-          "kind: answered or declined. purpose: electorate, select_committee, party, parliamentary_other, ministerial (DIA only), other. arrangement: owned, rented, hotel, other. outlier_reason: committee_or_electorate_travel, large_or_remote_electorate, one_off_event, late_processed_costs, other. Amounts in cents. Delete entries that aren't used.",
+          "kind: answered or declined. purpose: electorate, select_committee, party, parliamentary_other, ministerial (DIA only), other. arrangement (Wellington, and each other-accommodation line): owned, rented, hotel, other; arrangement_detail is needed for other. outlier_reason: committee_or_electorate_travel, large_or_remote_electorate, one_off_event, late_processed_costs, other. Amounts in cents. Delete entries that aren't used.",
       },
       null,
       2,

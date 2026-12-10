@@ -3,6 +3,7 @@
  * shouldn't decide alone; I decide with `pnpm review`; the next import acts on accepted
  * items and marks them done. Raising the same problem again only refreshes last_seen_at.
  */
+import { dbError } from "@/lib/data/db-error";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type ReviewKind =
@@ -61,7 +62,7 @@ export async function raiseReviewItems(db: SupabaseClient, items: NewReviewItem[
       .select("dedupe_key")
       .in("dedupe_key", keys.slice(i, i + 200))
       .or(LIVE);
-    if (error) throw error;
+    if (error) throw dbError(error);
     data.forEach((r) => live.add(r.dedupe_key as string));
   }
 
@@ -79,7 +80,7 @@ export async function raiseReviewItems(db: SupabaseClient, items: NewReviewItem[
       })
       .eq("dedupe_key", item.dedupeKey)
       .or(LIVE);
-    if (error) throw error;
+    if (error) throw dbError(error);
   }
 
   const fresh = unique.filter((i) => !live.has(i.dedupeKey));
@@ -97,7 +98,7 @@ export async function raiseReviewItems(db: SupabaseClient, items: NewReviewItem[
         payload: i.payload ?? {},
       })),
     );
-    if (error) throw error;
+    if (error) throw dbError(error);
   }
   return { created: fresh.length, seen: live.size };
 }
@@ -116,7 +117,7 @@ export async function pendingDecisions(
     .in("kind", kinds)
     .in("status", ["accepted", "rejected"])
     .is("applied_at", null);
-  if (error) throw error;
+  if (error) throw dbError(error);
   return new Map(
     data.map((r) => [
       r.dedupe_key as string,
@@ -138,7 +139,7 @@ export async function markApplied(db: SupabaseClient, ids: number[]) {
     .update({ applied_at: new Date().toISOString(), status: "done" })
     .in("id", ids)
     .eq("status", "accepted");
-  if (error) throw error;
+  if (error) throw dbError(error);
   const { error: rejErr } = await db
     .from("review_items")
     .update({ applied_at: new Date().toISOString() })
@@ -152,7 +153,7 @@ export async function openReviewCount(db: SupabaseClient): Promise<number> {
     .from("review_items")
     .select("id", { count: "exact", head: true })
     .eq("status", "open");
-  if (error) throw error;
+  if (error) throw dbError(error);
   return count ?? 0;
 }
 

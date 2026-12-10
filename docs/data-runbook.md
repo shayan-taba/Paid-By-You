@@ -129,6 +129,27 @@ pnpm disclosure remind <round>
 - Add `--only <slug>` to `invite` or `remind` to send to one MP.
 - `prepare` uses the latest published release unless you give `--period`. If `pnpm releases` shows none published, publish one first.
 - Fill a few amounts into the reply file to see the "not described" figures change in `status`.
+
+### Testing the answer form locally
+
+Everything goes to Mailpit, including the 6-digit sign-in codes. `.env.local` needs the lines from "Testing invitations locally", plus `SUPABASE_SECRET_KEY` (for adding staff).
+
+```
+pnpm db:start
+pnpm disclosure reset-test <round>
+pnpm disclosure invite <round> --send --only <slug>
+pnpm dev
+```
+
+1. Open Mailpit (http://127.0.0.1:54324) and the invitation to `<slug>@mailpit.test`. Click its link: the page shows the figures and questions without signing in.
+2. Enter `<slug>@mailpit.test` in "Answer online". The code arrives in Mailpit. Enter it to open the form.
+3. Fill a line or two and watch "Not yet described" change. Wellington accommodation has no lines: pick an arrangement, and pick "Other" without saying what it is to see it refused. On a line, choose "Other" without a description to see that refused too. Save a draft, reload, and check it's still there.
+4. Submit. Check the MP's page (`/mps/<slug>`), its latest-quarter card, and the quarter page (`/mps/<slug>/<year>-q<n>`), which shows the answer.
+5. Change an amount and publish the update: the quarter page shows version 2, with version 1 under "Earlier versions".
+6. From "Your office", open "Staff who can answer for you" and add a staff member with any `@mailpit.test` address. Their notice arrives in Mailpit. Sign out, then sign in as them: they can answer, but can't add staff.
+7. Withdraw the answer from the form page, with a reason. The public pages show it as withdrawn.
+
+Sending marks the MP's address as able to sign in. For a test round that's a made-up `@mailpit.test` address; for a real round it's the official address you set with `set-email`.
 - Test rounds stay in the local database for good, like real ones. Real rounds are only sent from the production database.
 
 ### An MP's office replies by email

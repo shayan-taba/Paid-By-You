@@ -1,4 +1,5 @@
 import Link from "@mui/material/Link";
+import { AppLink } from "@/components/AppLink";
 
 export function SiteFooter() {
   return (
@@ -16,7 +17,11 @@ export function SiteFooter() {
           , shown as published. Member records use the Parliamentary Service Member Terms data,
           licensed CC BY 4.0.
         </p>
-        <p>Independent and not affiliated with Parliament or any party.</p>
+        <p>
+          Independent and not affiliated with Parliament or any party.{" "}
+          <AppLink href="/about">About this site</AppLink> ·{" "}
+          <AppLink href="/office/sign-in">For MP offices</AppLink>
+        </p>
       </div>
     </footer>
   );

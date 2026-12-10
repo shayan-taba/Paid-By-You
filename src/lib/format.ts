@@ -43,3 +43,18 @@ export function ordinal(n: number): string {
   const suffix = tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
   return `${n}${suffix}`;
 }
+
+const nzDay = new Intl.DateTimeFormat("en-NZ", {
+  timeZone: "Pacific/Auckland",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+/** A timestamp as its New Zealand date: "3 May 2027". */
+export function formatNzDate(timestamp: string): string {
+  const parts = Object.fromEntries(
+    nzDay.formatToParts(new Date(timestamp)).map((p) => [p.type, p.value]),
+  );
+  return `${parts.day} ${parts.month} ${parts.year}`;
+}

@@ -2,6 +2,7 @@
  * Data for the public pages. Cached: the figures change when a release is published, a few
  * times a quarter, and MP records change weekly at most.
  */
+import { dbError } from "@/lib/data/db-error";
 import { cacheLife, cacheTag } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
 import {
@@ -26,7 +27,7 @@ async function all<T>(
   const rows: T[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await query(from, from + 999);
-    if (error) throw error;
+    if (error) throw dbError(error);
     const page = (data ?? []) as T[];
     rows.push(...page);
     if (page.length < 1000) return rows;
@@ -57,7 +58,7 @@ export async function getProfile(slug: string) {
     .select(MP_COLUMNS)
     .eq("slug", slug)
     .maybeSingle<MpRow>();
-  if (error) throw error;
+  if (error) throw dbError(error);
   if (!mp) return null;
 
   const [terms, allTerms, firstTerm, lines, lineParliaments, columns] = await Promise.all([
@@ -142,6 +143,6 @@ export async function getFirstParliament() {
     .select("parliament_no")
     .order("parliament_no")
     .limit(1);
-  if (error) throw error;
+  if (error) throw dbError(error);
   return (data?.[0]?.parliament_no as number | undefined) ?? null;
 }
