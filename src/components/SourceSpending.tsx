@@ -6,7 +6,8 @@ import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import { SpendingChart } from "@/components/SpendingChart";
 import { AppLink } from "@/components/AppLink";
-import { LATEST_COUNT, SHOW_ALL_HIDDEN, ShowAllQuarters } from "@/components/ShowAllQuarters";
+import { LATEST_COUNT, SHOW_ALL_HIDDEN } from "@/components/showAll";
+import { ShowAllQuarters } from "@/components/ShowAllQuarters";
 import { allNil, coveredByDia, quarterKey, type QuarterFigures } from "@/lib/data/public-model";
 import { formatDollars, formatPeriod, ordinal } from "@/lib/format";
 

@@ -15,6 +15,7 @@ import { LatestQuarter } from "@/components/LatestQuarter";
 import { OnThisPage } from "@/components/OnThisPage";
 import { SOURCE, SourceSpending } from "@/components/SourceSpending";
 import { allNil, latestQuarter } from "@/lib/data/public-model";
+import { getMpInvitations } from "@/lib/data/disclosure";
 import { getProfile } from "@/lib/data/public-data";
 import { formatDate, ordinal } from "@/lib/format";
 
@@ -35,6 +36,7 @@ async function Profile({ slug }: { slug: string }) {
     .filter((s) => s.quarters.length > 0)
     .sort((a, b) => Number(allNil(a.quarters)) - Number(allNil(b.quarters)));
   const latest = latestQuarter(spending);
+  const invitations = await getMpInvitations(mp.id);
   const contents = [
     ...(latest.length ? [{ id: "latest", label: "Latest quarter" }] : []),
     ...(sources.length
@@ -78,7 +80,14 @@ async function Profile({ slug }: { slug: string }) {
           <OnThisPage items={contents} />
         </div>
         <div className="min-w-0">
-          {latest.length > 0 && <LatestQuarter quarters={latest} all={spending} slug={mp.slug} />}
+          {latest.length > 0 && (
+            <LatestQuarter
+              quarters={latest}
+              all={spending}
+              slug={mp.slug}
+              invitations={invitations}
+            />
+          )}
           <section id="expenses" aria-labelledby="expenses-heading" className="scroll-mt-6">
             <Typography variant="h2" id="expenses-heading" gutterBottom>
               Expenses
