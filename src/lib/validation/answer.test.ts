@@ -77,4 +77,42 @@ describe("answer validation", () => {
     });
     expect(none.accommodation_wellington?.notDescribed).toBe(900);
   });
+
+  it("measures split travel part by part", () => {
+    const r = remainders(
+      [
+        {
+          group: "travel",
+          officialCents: 1000,
+          parts: [
+            { part: "domestic", officialCents: 400 },
+            { part: "international", officialCents: 600 },
+          ],
+        },
+      ],
+      {
+        blocks: {
+          travel: { entries: [{ amount_cents: 500, purpose: "party", part: "domestic" }] },
+        },
+      },
+    );
+    expect(r.travel).toMatchObject({ described: 500, notDescribed: 600, over: 100 });
+    expect(r.travel?.parts?.international).toEqual({ described: 0, notDescribed: 600, over: 0 });
+  });
+
+  it("allows 5 lines for each part of split travel", () => {
+    const line = (part: "domestic" | "international") => ({
+      amount_cents: 1,
+      purpose: "party" as const,
+      part,
+    });
+    const ok = [...Array(5)]
+      .map(() => line("domestic"))
+      .concat([...Array(5)].map(() => line("international")));
+    expect(answerSchema.safeParse({ blocks: { travel: { entries: ok } } }).success).toBe(true);
+    const tooMany = [...Array(6)].map(() => line("domestic"));
+    expect(answerSchema.safeParse({ blocks: { travel: { entries: tooMany } } }).success).toBe(
+      false,
+    );
+  });
 });

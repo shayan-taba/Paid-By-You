@@ -12,7 +12,7 @@ export function remainderTotal(inv: InvitationView): number | null {
   const v = currentAnswer(inv);
   if (!v) return null;
   const r = remainders(
-    inv.blocks.map((b) => ({ group: b.group, officialCents: b.officialCents })),
+    inv.blocks.map((b) => ({ group: b.group, officialCents: b.officialCents, parts: b.parts })),
     v.answer,
   );
   return Object.values(r).reduce((s, x) => s + x.notDescribed, 0);

@@ -4,14 +4,22 @@
  * and factual: it says what happens, never threatens.
  */
 import { type ExpenseGroup, type ExpenseSource } from "../../src/lib/data/expense-columns";
-import { formatDollars, formatPeriod } from "../../src/lib/format";
-import { ASKED_GROUPS, QUESTION_NAMES } from "../../src/lib/validation/answer";
+import { formatPeriod } from "../../src/lib/format";
+import {
+  ASKED_GROUPS,
+  EXAMPLES,
+  INFO_GROUPS,
+  QUESTION_NAMES,
+  type TravelPart,
+} from "../../src/lib/validation/answer";
+import { infoLine, questionHeading, questionLines } from "../../src/lib/validation/questions";
 
 export type Block = {
   group: ExpenseGroup;
   officialCents: number;
   outlier: boolean;
   outlierRule: string | null;
+  parts?: { part: TravelPart; officialCents: number; vipCents: number }[];
 };
 
 export type InvitationEmail = {
@@ -70,39 +78,23 @@ const PURPOSES: Record<ExpenseSource, string> = {
     "ministerial portfolio, electorate or constituency work, select committee, party or caucus, other parliamentary business, or other",
 };
 
+function example(key: string): string[] {
+  const fields = EXAMPLES[key];
+  return fields
+    ? [`   For example: ${fields.map((f) => `${f.label}: ${f.value}`).join(" · ")}`]
+    : [];
+}
+
 function blockQuestion(b: Block, source: ExpenseSource): string[] {
-  const lines = [`${QUESTION_NAMES[b.group]}: ${formatDollars(b.officialCents)}`];
-  if (b.group === "accommodation_wellington") {
-    lines.push("   Is it owned, rented, a hotel, or other? That covers the whole figure.");
-    lines.push(
-      '   Anything else worth knowing, such as a change during the quarter. Needed if you answer "other".',
-    );
-  } else if (b.group === "accommodation_other") {
-    lines.push(
-      "   Up to 5 lines, each with: amount, purpose, nights, hotel/rented/owned, NZ region, short description.",
-    );
-    lines.push(
-      "   For example: $860, select committee, 4 nights, hotel, Otago, Finance and Expenditure Committee hearings in Dunedin",
-    );
-  } else if (b.group === "travel") {
-    lines.push(
-      "   Up to 5 lines, each with: amount, purpose, number of trips, where in NZ (main regions), short description.",
-    );
-    lines.push(
-      "   For example: $1,240, electorate, 6 trips, Northland, flights to Kaitaia for electorate clinics",
-    );
+  const lines = [questionHeading(b), ...questionLines(b).map((l) => `   ${l}`)];
+  if (b.group === "travel") {
+    const firstPart = b.parts?.find((p) => p.officialCents > 0)?.part;
+    lines.push(...example(firstPart ? `travel:${firstPart}` : "travel"));
     if (source === "executive") {
       lines.push("   Roughly what share was for the minister, staff and spouse?");
     }
-  } else if (b.group === "reported_separately") {
-    lines.push(
-      "   One line per overseas trip: amount, purpose, country or region, and the outcome in a sentence or two.",
-    );
-  }
-  if (b.outlier && b.outlierRule) {
-    lines.push(
-      `   This figure is above the published comparison rule (${b.outlierRule.charAt(0).toLowerCase()}${b.outlierRule.slice(1)}). You can add context: the main reason, in up to 300 characters.`,
-    );
+  } else if (b.group === "accommodation_other") {
+    lines.push(...example("accommodation_other"));
   }
   return lines;
 }
@@ -114,19 +106,23 @@ export function invitationEmail(
   const period = formatPeriod(e.periodStart, e.periodEnd);
   const which = e.source === "executive" ? "ministerial (DIA)" : "Parliamentary Service";
   const questions: string[] = [];
-  e.blocks.forEach((b, i) => {
+  const asked = e.blocks.filter((b) => !INFO_GROUPS.includes(b.group));
+  const info = e.blocks.filter((b) => INFO_GROUPS.includes(b.group));
+  asked.forEach((b, i) => {
     const [first, ...rest] = blockQuestion(b, e.source);
     questions.push(`${i + 1}. ${first}`, ...rest);
   });
-  const nil = ASKED_GROUPS.filter((g) => !e.blocks.some((b) => b.group === g));
-  if (nil.length) {
-    questions.push(
-      "",
-      `Nil this quarter, so nothing to explain: ${nil.map((g) => QUESTION_NAMES[g]).join(", ")}.`,
-      "",
-    );
+  const nil = ASKED_GROUPS.filter((g) => !asked.some((b) => b.group === g));
+  if (nil.length || info.length) {
+    questions.push("");
+    if (nil.length) {
+      questions.push(
+        `Nil this quarter, so nothing to explain: ${nil.map((g) => QUESTION_NAMES[g]).join(", ")}.`,
+      );
+    }
+    questions.push(...info.map(infoLine), "");
   }
-  let n = e.blocks.length;
+  let n = asked.length;
   if (e.source === "parliament") {
     questions.push(`${++n}. Family travel: how many trips did family members take this quarter?`);
   }
@@ -175,7 +171,7 @@ export function invitationEmail(
     "",
     `Purposes: ${PURPOSES[e.source]}.`,
     "",
-    'The short description on each line is optional, but please add one wherever it helps explain the figure, and always when the purpose is "other" (up to 200 characters).',
+    '"What it was for" is optional on each line, but please add it wherever it helps explain the figure, and always when the purpose is "other" (up to 200 characters).',
     "",
     "You can answer some questions and leave others.",
     "",

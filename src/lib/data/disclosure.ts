@@ -9,13 +9,25 @@ import { connection } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ExpenseGroup, ExpenseSource } from "@/lib/data/expense-columns";
 import { createPublicClient } from "@/lib/supabase/public";
-import { ASKED_GROUPS, type Answer, type BlockAnswer, type Entry } from "@/lib/validation/answer";
+import {
+  ASKED_GROUPS,
+  INFO_GROUPS,
+  PART_KEYS,
+  type Answer,
+  type BlockAnswer,
+  type Entry,
+  type TravelPart,
+} from "@/lib/validation/answer";
+
+export type BlockPart = { part: TravelPart; officialCents: number; vipCents: number };
 
 export type Block = {
   group: ExpenseGroup;
   officialCents: number;
   outlier: boolean;
   outlierRule: string | null;
+  /** Travel's published parts, where the release splits it (ADR-017). */
+  parts?: BlockPart[];
 };
 
 export type Round = {
@@ -49,7 +61,10 @@ export type InvitationView = {
   round: Round;
   status: Status;
   isOpen: boolean;
+  /** The figures the office is asked to explain. */
   blocks: Block[];
+  /** Figures shown for completeness but not asked about (inter-parliamentary travel). */
+  info: Block[];
   /** Newest first. */
   versions: AnswerVersion[];
 };
@@ -63,31 +78,56 @@ function check<T>(r: { data: T | null; error: unknown }): T {
 
 async function loadBlocks(db: Db, invitationIds: string[]) {
   if (!invitationIds.length) return new Map<string, Block[]>();
-  const rows = check(
-    await db
+  const [rows, partRows] = await Promise.all([
+    db
       .from("disclosure_blocks")
       .select("invitation_id, comparison_group, official_cents, outlier, outlier_rule")
-      .in("invitation_id", invitationIds),
-  ) as {
+      .in("invitation_id", invitationIds)
+      .then(check),
+    db
+      .from("disclosure_block_parts")
+      .select("invitation_id, comparison_group, part, official_cents, vip_cents")
+      .in("invitation_id", invitationIds)
+      .then(check),
+  ]);
+  const parts = partRows as {
+    invitation_id: string;
+    comparison_group: ExpenseGroup;
+    part: TravelPart;
+    official_cents: number;
+    vip_cents: number;
+  }[];
+  const out = new Map<string, Block[]>();
+  for (const r of rows as {
     invitation_id: string;
     comparison_group: ExpenseGroup;
     official_cents: number;
     outlier: boolean;
     outlier_rule: string | null;
-  }[];
-  const out = new Map<string, Block[]>();
-  for (const r of rows) {
+  }[]) {
     const list = out.get(r.invitation_id) ?? [];
+    const mine = parts
+      .filter(
+        (p) => p.invitation_id === r.invitation_id && p.comparison_group === r.comparison_group,
+      )
+      .sort((x, y) => PART_KEYS.indexOf(x.part) - PART_KEYS.indexOf(y.part))
+      .map((p) => ({
+        part: p.part,
+        officialCents: Number(p.official_cents),
+        vipCents: Number(p.vip_cents),
+      }));
     list.push({
       group: r.comparison_group,
       officialCents: Number(r.official_cents),
       outlier: r.outlier,
       outlierRule: r.outlier_rule,
+      ...(mine.length ? { parts: mine } : {}),
     });
     out.set(r.invitation_id, list);
   }
+  const order = [...ASKED_GROUPS, ...INFO_GROUPS];
   for (const list of out.values()) {
-    list.sort((a, b) => ASKED_GROUPS.indexOf(a.group) - ASKED_GROUPS.indexOf(b.group));
+    list.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
   }
   return out;
 }
@@ -120,7 +160,7 @@ async function loadVersions(db: Db, invitationIds: string[]) {
     db
       .from("answer_entries")
       .select(
-        "answer_id, comparison_group, position, amount_cents, purpose, trips, nights, regions, detail, arrangement",
+        "answer_id, comparison_group, position, amount_cents, purpose, trips, nights, regions, detail, arrangement, part",
       )
       .in("answer_id", ids)
       .order("position"),
@@ -151,6 +191,7 @@ async function loadVersions(db: Db, invitationIds: string[]) {
         regions: e.regions ?? undefined,
         detail: e.detail ?? undefined,
         arrangement: e.arrangement ?? undefined,
+        part: e.part ?? undefined,
       });
     }
     for (const n of noteRows.filter((x) => x.answer_id === a.id)) {
@@ -213,7 +254,8 @@ async function buildViews(db: Db, rows: StatusRow[]): Promise<InvitationView[]> 
     },
     status: r.status,
     isOpen: r.is_open,
-    blocks: blocks.get(r.invitation_id) ?? [],
+    blocks: (blocks.get(r.invitation_id) ?? []).filter((b) => ASKED_GROUPS.includes(b.group)),
+    info: (blocks.get(r.invitation_id) ?? []).filter((b) => INFO_GROUPS.includes(b.group)),
     versions: versions.get(r.invitation_id) ?? [],
   }));
 }

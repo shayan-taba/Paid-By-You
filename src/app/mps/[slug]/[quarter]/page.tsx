@@ -5,6 +5,9 @@ import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
 import { AnswerBlocks } from "@/components/disclosure/AnswerBlocks";
+import { DisclosurePanel } from "@/components/disclosure/DisclosurePanel";
+import { OwnWords } from "@/components/disclosure/OwnWords";
+import { StatusBadge } from "@/components/disclosure/StatusBadge";
 import { currentAnswer } from "@/components/disclosure/remainderTotal";
 import { statusText } from "@/components/disclosure/statusText";
 import { Explanation, invitationFor } from "@/components/Explanation";
@@ -113,11 +116,20 @@ function SourceQuarter({
         </ul>
       )}
 
-      <div className="mb-6 max-w-3xl rounded bg-[#F4F5F7] px-4 py-3 text-[0.9375rem]">
-        <Explanation q={q} all={all} slug={slug} invitations={invitations} />
-        {text.notAsked && <p className="mt-2 mb-0">{text.notAsked}</p>}
-      </div>
-      <OfficeAnswer inv={invitationFor(q, invitations)} source={q.source} />
+      {invitationFor(q, invitations)?.versions.length ? (
+        <OfficeAnswer inv={invitationFor(q, invitations)!} source={q.source} />
+      ) : (
+        <DisclosurePanel
+          id={`answer-${q.source}`}
+          label="The office's explanation"
+          className="mb-8 max-w-3xl scroll-mt-6"
+        >
+          <p className="m-0 text-[0.9375rem]">
+            <Explanation q={q} all={all} slug={slug} invitations={invitations} />
+          </p>
+          {text.notAsked && <p className="mt-2 mb-0 text-[0.9375rem]">{text.notAsked}</p>}
+        </DisclosurePanel>
+      )}
 
       <Typography variant="h3" component="h3" gutterBottom>
         Every column as published
@@ -151,27 +163,30 @@ export default function QuarterPage({ params }: PageProps<"/mps/[slug]/[quarter]
 }
 
 /** The office's own statement, with every earlier version (charter P3, M5). */
-function OfficeAnswer({ inv, source }: { inv?: InvitationView; source: string }) {
-  if (!inv || !inv.versions.length) return null;
+function OfficeAnswer({ inv, source }: { inv: InvitationView; source: string }) {
   const current = currentAnswer(inv);
   const earlier = inv.versions.filter((v) => v !== current && v.kind === "answered");
   return (
     <section
       id={`answer-${source}`}
       aria-labelledby={`answer-${source}-heading`}
-      className="mb-8 scroll-mt-6"
+      className="mb-8 max-w-3xl scroll-mt-6"
     >
-      <Typography variant="h3" component="h3" id={`answer-${source}-heading`} gutterBottom>
+      <h3 id={`answer-${source}-heading`} className="sr-only">
         The office&apos;s explanation
-      </Typography>
-      <Typography variant="body2" color="text.secondary" className="mb-4">
-        {statusText(inv)}.
-        {current &&
-          ` The MP's office's own statement${current.channel === "email" ? ", sent by email and entered by us" : ""}${
-            current.version > 1 ? `, version ${current.version}` : ""
-          }.`}
-      </Typography>
-      {current && <AnswerBlocks blocks={inv.blocks} answer={current.answer} />}
+      </h3>
+      <OwnWords
+        label="The office's explanation, in its own words"
+        meta={
+          <>
+            <StatusBadge state={inv.status} /> {statusText(inv)}.
+            {current?.channel === "email" && " Sent by email and entered by us."}
+            {current && current.version > 1 && ` Version ${current.version}.`}
+          </>
+        }
+      >
+        {current && <AnswerBlocks blocks={inv.blocks} answer={current.answer} />}
+      </OwnWords>
       {earlier.length > 0 && (
         <details className="mt-6">
           <summary className="cursor-pointer text-[0.9375rem] font-medium">

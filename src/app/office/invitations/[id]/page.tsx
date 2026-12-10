@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import Typography from "@mui/material/Typography";
 import { BackToOffice } from "@/components/disclosure/BackToOffice";
 import { AnswerBlocks } from "@/components/disclosure/AnswerBlocks";
+import { StatusBadge } from "@/components/disclosure/StatusBadge";
 import { statusText } from "@/components/disclosure/statusText";
 import { TrustPanel } from "@/components/disclosure/TrustPanel";
 import { getInvitation } from "@/lib/data/disclosure";
@@ -58,7 +59,9 @@ async function Invitation({ id }: { id: string }) {
       <Typography variant="h1" gutterBottom>
         {mp?.full_name}: {period}
       </Typography>
-      <Typography className="mb-1 max-w-2xl">{statusText(inv)}.</Typography>
+      <Typography className="mb-1 max-w-2xl">
+        <StatusBadge state={inv.status} /> {statusText(inv)}.
+      </Typography>
       <Typography className="mb-8 max-w-2xl" color="text.secondary">
         {inv.isOpen
           ? `You can answer, or update your answer, until the next quarter's invitations go out.${
@@ -69,21 +72,26 @@ async function Invitation({ id }: { id: string }) {
           : "This quarter is closed. For a correction, reply to the invitation email."}
       </Typography>
 
-      <div className="flex flex-col gap-10 lg:grid lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0">
-          {inv.isOpen && (
-            <AnswerForm
-              invitationId={inv.invitationId}
-              blocks={inv.blocks}
-              parliament={inv.round.source === "parliament"}
-              initial={initial}
-              hasAnswer={!!latestAnswered}
-              closesAt={inv.round.closesAt}
-            />
-          )}
-
+      <div className="flex flex-col gap-10">
+        {inv.isOpen ? (
+          <AnswerForm
+            invitationId={inv.invitationId}
+            blocks={inv.blocks}
+            info={inv.info}
+            parliament={inv.round.source === "parliament"}
+            initial={initial}
+            hasAnswer={!!latestAnswered}
+            closesAt={inv.round.closesAt}
+            aside={<TrustPanel />}
+          />
+        ) : (
+          <div className="max-w-xl">
+            <TrustPanel />
+          </div>
+        )}
+        <div className="min-w-0 lg:max-w-[calc(100%-20rem)]">
           {inv.versions.length > 0 && (
-            <section aria-labelledby="history-heading" className="mt-12">
+            <section aria-labelledby="history-heading" className="mt-2">
               <Typography variant="h2" id="history-heading" gutterBottom>
                 Published versions
               </Typography>
@@ -111,7 +119,6 @@ async function Invitation({ id }: { id: string }) {
             </section>
           )}
         </div>
-        <TrustPanel />
       </div>
       <BackToOffice className="mt-12" />
     </>

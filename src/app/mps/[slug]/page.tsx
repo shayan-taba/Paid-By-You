@@ -14,6 +14,7 @@ import { PartyTag } from "@/components/PartyTag";
 import { LatestQuarter } from "@/components/LatestQuarter";
 import { OnThisPage } from "@/components/OnThisPage";
 import { SOURCE, SourceSpending } from "@/components/SourceSpending";
+import { ExplanationRecord } from "@/components/disclosure/ExplanationRecord";
 import { allNil, latestQuarter } from "@/lib/data/public-model";
 import { getMpInvitations } from "@/lib/data/disclosure";
 import { getProfile } from "@/lib/data/public-data";
@@ -72,6 +73,7 @@ async function Profile({ slug }: { slug: string }) {
               <Link href={mp.profile_url}>Official profile on parliament.nz</Link>
             </p>
           )}
+          <ExplanationRecord invitations={invitations} slug={mp.slug} current={current} />
         </div>
       </header>
 
@@ -108,6 +110,7 @@ async function Profile({ slug }: { slug: string }) {
                 quarters={s.quarters}
                 all={spending}
                 slug={mp.slug}
+                invitations={invitations}
               />
             ))}
           </section>

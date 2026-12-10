@@ -67,7 +67,11 @@ async function Invitation({ token }: { token: string }) {
           <Typography variant="h2" id="questions-heading" gutterBottom>
             Your figures and the questions
           </Typography>
-          <QuestionPreview blocks={inv.blocks} parliament={inv.round.source === "parliament"} />
+          <QuestionPreview
+            blocks={inv.blocks}
+            info={inv.info}
+            parliament={inv.round.source === "parliament"}
+          />
         </section>
 
         <div className="flex flex-col gap-6">
