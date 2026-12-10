@@ -19,3 +19,24 @@ export function statusText(v: InvitationView): string {
       return `Invited. Answers are due by ${day(v.round.deadlineAt!)}`;
   }
 }
+
+/**
+ * The same, for beside a status badge: the badge already says "Answered", "Declined" and so on,
+ * so this gives only the date and any detail.
+ */
+export function statusDetail(v: InvitationView): string {
+  const latest = v.versions[0];
+  switch (v.status) {
+    case "answered":
+    case "declined":
+      return `On ${day(latest!.submittedAt)}`;
+    case "answered_late":
+      return `On ${day(latest!.submittedAt)}, after the deadline`;
+    case "withdrawn":
+      return `On ${day(latest!.withdrawnAt!)}: ${latest!.withdrawnReason}`;
+    case "no_response":
+      return `Nothing by the deadline, ${day(v.round.deadlineAt!)}`;
+    default:
+      return `Answers are due by ${day(v.round.deadlineAt!)}`;
+  }
+}

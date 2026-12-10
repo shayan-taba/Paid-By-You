@@ -1,5 +1,12 @@
 import { DisclosureIcon } from "@/components/disclosure/DisclosureIcon";
 import { AppLink } from "@/components/AppLink";
+import { NavMenu } from "@/components/NavMenu";
+
+const HOW_IT_WORKS = [
+  ["/about", "Overview"],
+  ["/method", "Method"],
+  ["/corrections", "Corrections"],
+] as const;
 
 export function SiteHeader() {
   return (
@@ -31,11 +38,7 @@ export function SiteHeader() {
                 Who answered
               </AppLink>
             </li>
-            <li>
-              <AppLink href="/about" underline="hover" color="text.primary">
-                How it works
-              </AppLink>
-            </li>
+            <NavMenu label="How it works" href="/about" items={HOW_IT_WORKS} />
           </ul>
         </nav>
       </div>

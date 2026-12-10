@@ -22,6 +22,8 @@ export function SiteFooter() {
         <p>
           Independent and not affiliated with Parliament or any party.{" "}
           <AppLink href="/about">How it works and who runs it</AppLink> ·{" "}
+          <AppLink href="/method">Method</AppLink> ·{" "}
+          <AppLink href="/corrections">Corrections</AppLink> ·{" "}
           <AppLink href="/office/sign-in">For MP offices</AppLink>
           {source && (
             <>

@@ -289,3 +289,26 @@ Accepting a warning lets that exact file (by hash) through. A corrected file fro
 | A lookup or notes column | `--map-to ignore` (or `party`, `member`, `cost_centre`, `display_name`) |
 
 Optional: `--key <short_id>` and `--name "<label for the site>"`; `--not-in-total` for travel shown outside the total. Check the dry run afterwards: the row totals should agree again.
+
+## Corrections
+
+Every change to published figures or answers is listed on `/corrections` with its date and reason (story J3).
+
+- **A source reissues a file.** Import the new file as usual; it becomes a new version that supersedes the old one. Publish it on its own, with the reason:
+
+```
+pnpm releases publish <id> --reason "Parliament reissued the file: what changed"
+```
+
+The database refuses to publish a correcting version without a reason, and `publish --all` skips correcting versions.
+
+- **The site got something wrong** (not the figures themselves):
+
+```
+pnpm releases correct --reason "What was wrong and what changed" --mp <slug>
+```
+
+`--mp` is optional. Entries can't be edited or deleted, so check the wording first.
+
+- **Withdrawn answers** appear in the log automatically, with the office's reason.
+

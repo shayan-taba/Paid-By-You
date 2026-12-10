@@ -5,8 +5,7 @@ import { notFound } from "next/navigation";
 import Typography from "@mui/material/Typography";
 import { BackToOffice } from "@/components/disclosure/BackToOffice";
 import { AnswerBlocks } from "@/components/disclosure/AnswerBlocks";
-import { StatusBadge } from "@/components/disclosure/StatusBadge";
-import { statusText } from "@/components/disclosure/statusText";
+import { StatusLine } from "@/components/disclosure/StatusLine";
 import { TrustPanel } from "@/components/disclosure/TrustPanel";
 import { getInvitation } from "@/lib/data/disclosure";
 import { formatNzDate, formatPeriod } from "@/lib/format";
@@ -60,7 +59,7 @@ async function Invitation({ id }: { id: string }) {
         {mp?.full_name}: {period}
       </Typography>
       <Typography className="mb-1 max-w-2xl">
-        <StatusBadge state={inv.status} /> {statusText(inv)}.
+        <StatusLine inv={inv} />
       </Typography>
       <Typography className="mb-8 max-w-2xl" color="text.secondary">
         {inv.isOpen

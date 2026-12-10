@@ -237,6 +237,9 @@ export default function HowItWorksPage() {
           <Typography className="mt-3 text-[0.875rem]" color="text.secondary">
             A made-up example, not a real MP.
           </Typography>
+          <Typography className="mt-2">
+            <AppLink href="/method#explained">Full method</AppLink>
+          </Typography>
         </section>
       </div>
 
@@ -259,7 +262,8 @@ export default function HowItWorksPage() {
           ))}
         </dl>
         <Typography className="mt-4">
-          <AppLink href="/responses">See who answered the latest quarter</AppLink>
+          <AppLink href="/responses">See who answered the latest quarter</AppLink> ·{" "}
+          <AppLink href="/method#responses">How response figures are counted</AppLink>
         </Typography>
       </section>
 
@@ -276,6 +280,9 @@ export default function HowItWorksPage() {
               </li>
             ))}
           </ul>
+          <Typography className="mt-3">
+            <AppLink href="/corrections">Corrections log</AppLink>
+          </Typography>
         </section>
 
         <section id="figures" aria-labelledby="figures-heading" className="scroll-mt-6">
@@ -290,6 +297,10 @@ export default function HowItWorksPage() {
           <Typography>
             The official figures are already months old when they&apos;re released, so a quarter
             here is always a past quarter.
+          </Typography>
+          <Typography className="mt-3">
+            <AppLink href="/method">Full method</AppLink>: how figures are checked, compared and
+            flagged. <AppLink href="/corrections">Corrections log</AppLink>: every change, dated.
           </Typography>
         </section>
       </div>
