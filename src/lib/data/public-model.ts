@@ -201,3 +201,33 @@ export function coveredByDia(q: QuarterFigures, all: QuarterFigures[]): boolean 
       Object.values(o.groups).some((v) => (v ?? 0) !== 0),
   );
 }
+
+/** First quarter MPs are asked about: the 55th Parliament's first full quarter (ADR-004). */
+export const FIRST_ROUND = "2027-01-01";
+
+/** A quarter's address on an MP's page: the calendar quarter it ends in, "2026-q3". */
+export function quarterKey(periodEnd: string): string {
+  const [y, m] = periodEnd.split("-").map(Number);
+  return `${y}-q${Math.ceil(m! / 3)}`;
+}
+
+/** The quarters of one MP's spending that a key names, one per source. */
+export function quarterByKey(spending: QuarterFigures[], key: string): QuarterFigures[] {
+  if (!/^\d{4}-q[1-4]$/.test(key)) return [];
+  return spending.filter((q) => quarterKey(q.periodEnd) === key);
+}
+
+/** Every quarter from a source is nil, so the page can say so in one line. */
+export function allNil(quarters: QuarterFigures[]): boolean {
+  return quarters.length > 0 && quarters.every((q) => (q.groups.total ?? 0) === 0);
+}
+
+/** The newest quarter the MP has figures for, one entry per source. */
+export function latestQuarter(spending: QuarterFigures[]): QuarterFigures[] {
+  if (!spending.length) return [];
+  const key = spending
+    .map((q) => quarterKey(q.periodEnd))
+    .sort()
+    .at(-1)!;
+  return quarterByKey(spending, key);
+}

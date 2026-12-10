@@ -1,0 +1,137 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import Link from "@mui/material/Link";
+import Typography from "@mui/material/Typography";
+import { AppLink } from "@/components/AppLink";
+import { Explanation } from "@/components/Explanation";
+import { notes, SOURCE } from "@/components/SourceSpending";
+import { quarterByKey, type QuarterFigures } from "@/lib/data/public-model";
+import { getProfile } from "@/lib/data/public-data";
+import { formatDollars, formatPeriod } from "@/lib/format";
+
+const GROUPS = [
+  ["accommodation_wellington", "Wellington accommodation"],
+  ["accommodation_other", "Other accommodation"],
+  ["travel", "Travel"],
+  ["total", "Total"],
+] as const;
+
+export async function generateMetadata({
+  params,
+}: PageProps<"/mps/[slug]/[quarter]">): Promise<Metadata> {
+  const { slug, quarter } = await params;
+  const profile = await getProfile(slug);
+  const q = profile ? quarterByKey(profile.spending, quarter)[0] : undefined;
+  return {
+    title: q
+      ? `${profile!.mp.full_name}, ${formatPeriod(q.periodStart, q.periodEnd)}`
+      : "Quarter not found",
+  };
+}
+
+async function Quarter({ slug, quarter }: { slug: string; quarter: string }) {
+  const profile = await getProfile(slug);
+  if (!profile) notFound();
+  const quarters = quarterByKey(profile.spending, quarter);
+  if (!quarters.length) notFound();
+  const { mp, spending } = profile;
+  const first = quarters[0]!;
+
+  return (
+    <article>
+      <p className="mb-4 text-sm">
+        <AppLink href={`/mps/${slug}`}>{mp.full_name}</AppLink>
+      </p>
+      <Typography variant="h1" gutterBottom>
+        {formatPeriod(first.periodStart, first.periodEnd)}
+      </Typography>
+      <Typography className="mb-8 max-w-3xl" color="text.secondary">
+        {mp.full_name}&apos;s figures for the quarter as published, in New Zealand dollars rounded
+        to the dollar. They cover the period costs were processed, which can include costs from
+        earlier quarters.
+      </Typography>
+      {quarters.map((q) => (
+        <SourceQuarter key={q.releaseId} q={q} all={spending} slug={slug} />
+      ))}
+    </article>
+  );
+}
+
+function SourceQuarter({
+  q,
+  all,
+  slug,
+}: {
+  q: QuarterFigures;
+  all: QuarterFigures[];
+  slug: string;
+}) {
+  const text = SOURCE[q.source];
+  const headingId = `${q.source}-heading`;
+  const separate = q.columns.find((c) => c.group === "reported_separately")?.name ?? text.separate;
+  const n = notes(q, all);
+  return (
+    <section aria-labelledby={headingId} className="mb-12">
+      <Typography variant="h2" id={headingId} gutterBottom>
+        {text.heading}
+      </Typography>
+      <Typography variant="body2" color="text.secondary" className="mb-4 max-w-3xl">
+        {text.intro}
+      </Typography>
+
+      <dl className="m-0 mb-4 grid max-w-md grid-cols-[1fr_auto] gap-x-6 gap-y-2">
+        {[...GROUPS, ["reported_separately", separate] as const].map(([group, label]) => (
+          <div key={group} className="contents">
+            <dt className={group === "total" ? "font-semibold" : undefined}>{label}</dt>
+            <dd
+              className={`m-0 text-right tabular-nums ${group === "total" ? "font-semibold" : ""}`}
+            >
+              {formatDollars(q.groups[group] ?? 0)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {n.length > 0 && (
+        <ul className="mb-4 max-w-3xl text-[0.9375rem]">
+          {n.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      )}
+
+      <div className="mb-6 max-w-3xl rounded bg-[#F4F5F7] px-4 py-3 text-[0.9375rem]">
+        <Explanation q={q} all={all} slug={slug} />
+        {text.notAsked && <p className="mt-2 mb-0">{text.notAsked}</p>}
+      </div>
+
+      <Typography variant="h3" component="h3" gutterBottom>
+        Every column as published
+        {q.version > 1 && ` (corrected, version ${q.version})`}
+      </Typography>
+      <dl className="m-0 mb-4 grid max-w-md grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-[0.9375rem]">
+        {q.columns.map((c) => (
+          <div key={c.name} className="contents">
+            <dt>{c.name}</dt>
+            <dd className="m-0 text-right tabular-nums">{formatDollars(c.amountCents)}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-[0.9375rem]">
+        {q.xlsxUrl && <Link href={q.xlsxUrl}>Source spreadsheet</Link>}
+        {q.xlsxUrl && q.pdfUrl && " · "}
+        {q.pdfUrl && <Link href={q.pdfUrl}>PDF</Link>}
+      </p>
+    </section>
+  );
+}
+
+export default function QuarterPage({ params }: PageProps<"/mps/[slug]/[quarter]">) {
+  return (
+    <Suspense fallback={<p>Loading…</p>}>
+      {params.then(({ slug, quarter }) => (
+        <Quarter slug={slug} quarter={quarter} />
+      ))}
+    </Suspense>
+  );
+}

@@ -38,6 +38,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import type { ExpenseGroup, ExpenseSource } from "../../src/lib/data/expense-columns";
 import { formatDollars, formatPeriod } from "../../src/lib/format";
+import { FIRST_ROUND } from "../../src/lib/data/public-model";
 import { createScriptClient, describeError } from "../lib/db";
 import { dailyCap, providerName, sendMail, startOfNzDay } from "../../src/lib/mailer";
 import { invitationEmail, reminderEmail, type Block, type Sender } from "./emails";
@@ -61,9 +62,6 @@ const { values: opts, positionals } = parseArgs({
 
 const db = createScriptClient();
 const OUT = "data/disclosure";
-
-/** First quarter of the 55th Parliament (elected 7 November 2026) that MPs are asked about. */
-const FIRST_ROUND = "2027-01-01";
 
 function isTestRound(r: { period_start: string }) {
   return r.period_start < FIRST_ROUND;
