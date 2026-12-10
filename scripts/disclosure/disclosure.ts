@@ -4,6 +4,7 @@
  *
  *   pnpm disclosure                                         rounds and their status counts
  *   pnpm disclosure prepare --source parliament [--period 2027-01-01]   default: latest published
+ *                                       (--source executive is refused in v1: ADR-016)
  *   pnpm disclosure prepare --source parliament --test-round   an earlier quarter, for local tests
  *   pnpm disclosure emails                                  invited MPs with no official address
  *   pnpm disclosure set-email <slug> <address>
@@ -37,6 +38,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import type { ExpenseGroup, ExpenseSource } from "../../src/lib/data/expense-columns";
 import { formatDollars, formatPeriod } from "../../src/lib/format";
+import { FIRST_ROUND } from "../../src/lib/data/public-model";
 import { createScriptClient, describeError } from "../lib/db";
 import { dailyCap, providerName, sendMail, startOfNzDay } from "../../src/lib/mailer";
 import { invitationEmail, reminderEmail, type Block, type Sender } from "./emails";
@@ -61,9 +63,6 @@ const { values: opts, positionals } = parseArgs({
 const db = createScriptClient();
 const OUT = "data/disclosure";
 
-/** First quarter of the 55th Parliament (elected 7 November 2026) that MPs are asked about. */
-const FIRST_ROUND = "2027-01-01";
-
 function isTestRound(r: { period_start: string }) {
   return r.period_start < FIRST_ROUND;
 }
@@ -83,6 +82,11 @@ function isLocalDb() {
 
 /** Test rounds only ever send to Mailpit, against the local database. */
 function checkCanSend(r: Round) {
+  if (r.source === "executive") {
+    throw new Error(
+      "Executive rounds aren't sent in v1 (ADR-016): ministers aren't asked about DIA figures.",
+    );
+  }
   if (!isTestRound(r)) return;
   if (providerName() !== "mailpit" || !isLocalDb()) {
     throw new Error(
@@ -148,8 +152,15 @@ async function list() {
 
 async function prepare() {
   const source = opts.source as ExpenseSource | undefined;
-  if (source !== "parliament" && source !== "executive") {
-    throw new Error("prepare needs --source parliament or --source executive");
+  if (source === "executive") {
+    throw new Error(
+      "Ministers aren't invited to explain their DIA figures in v1 (ADR-016, 10 December 2026). " +
+        "Their pages show those figures as not asked. Ministers are still asked about any " +
+        "Parliament figures above $0 in the parliament round.",
+    );
+  }
+  if (source !== "parliament") {
+    throw new Error("prepare needs --source parliament");
   }
   if (opts.period && !/^\d{4}-\d{2}-\d{2}$/.test(opts.period)) {
     throw new Error("--period is the quarter's first day, YYYY-MM-DD");
@@ -242,8 +253,8 @@ async function reportNotAsked(releaseId: string, source: ExpenseSource, invites:
   const spent = new Set(totals.map((t) => t.mp_id as string));
   const missing = [...spent].filter((m) => !invited.has(m));
 
-  // Sitting MPs with nothing to ask about in this release: for Parliament, mostly ministers,
-  // whose travel and accommodation DIA pays (ADR-016). They're asked in the executive round.
+  // Sitting MPs with nothing to ask about in this release: mostly ministers, whose travel and
+  // accommodation DIA pays. In v1 they aren't asked about their DIA figures (ADR-016).
   const { data: sitting, error: sErr } = await db
     .from("mp_terms")
     .select("mp_id, mps(slug)")
@@ -260,7 +271,7 @@ async function reportNotAsked(releaseId: string, source: ExpenseSource, invites:
   if (nothing.length) {
     const who =
       source === "parliament"
-        ? "mostly ministers, whose costs DIA pays (they're asked in the executive round), and MPs who weren't in Parliament yet"
+        ? "mostly ministers, whose costs DIA pays (not asked in v1, ADR-016), and MPs who weren't in Parliament yet"
         : "MPs who weren't ministers that quarter";
     console.log(`${nothing.length} sitting MPs have nothing to ask about in this release: ${who}.`);
     console.log(`  ${nothing.sort().join(", ")}`);

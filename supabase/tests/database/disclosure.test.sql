@@ -1,7 +1,7 @@
 -- Voluntary disclosure: questions, access rules, immutability, status and remainders.
 -- Run with: pnpm db:test  (supabase test db)
 begin;
-select plan(54);
+select plan(55);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures. A, D and E are electorate MPs, B is a list MP, C left Parliament.
@@ -89,8 +89,13 @@ select throws_ok($$update public.disclosure_blocks set official_cents = 1$$, '42
 
 -- Before sending, the public sees nothing.
 set local role anon;
-select is((select count(*)::int from public.disclosure_rounds), 0, 'an unsent round is hidden');
-select is((select count(*)::int from public.disclosure_blocks), 0, 'blocks of unsent invitations are hidden');
+-- Scoped to this test's round, since a local database may hold real or test rounds already sent.
+select is((select count(*)::int from public.disclosure_rounds
+            where id = 'd0000000-0000-0000-0000-000000000001'), 0, 'an unsent round is hidden');
+select is((select count(*)::int from public.disclosure_blocks b
+            join public.invitations i on i.id = b.invitation_id
+            where i.round_id = 'd0000000-0000-0000-0000-000000000001'), 0,
+          'blocks of unsent invitations are hidden');
 reset role;
 
 -- Send: the round now, and the link tokens are stored hashed.
@@ -196,7 +201,9 @@ select throws_ok($$select public.submit_answer(
   '{"blocks":{"accommodation_other":{"entries":[]}}}')$$, 'P0001', null, 'no answers about groups that weren''t asked');
 reset role;
 
-select is((select count(*)::int from public.answer_drafts), 0, 'submitting clears the draft');
+select is((select count(*)::int from public.answer_drafts d
+            join public.invitations i on i.id = d.invitation_id
+            where i.round_id = 'd0000000-0000-0000-0000-000000000001'), 0, 'submitting clears the draft');
 select throws_ok($$update public.answers set note = 'changed'$$, '42501', null, 'answers are append-only (update)');
 select throws_ok($$delete from public.answer_entries$$, '42501', null, 'entries are append-only (delete)');
 
@@ -291,6 +298,11 @@ select throws_ok($$select public.submit_answer(
 set local role anon;
 select is((select count(*)::int from public.invitation_for_token('tok-a')), 0, 'and its links stop working');
 reset role;
+
+-- v1: ministers aren't asked about their DIA figures, so there are no executive rounds (ADR-016).
+select throws_ok($$insert into public.disclosure_rounds (source, period_start, period_end, release_id)
+  values ('executive', '2030-01-01', '2030-03-31', (select id from public.releases limit 1))$$,
+  '23514', null, 'no executive rounds in v1');
 
 select * from finish();
 rollback;
