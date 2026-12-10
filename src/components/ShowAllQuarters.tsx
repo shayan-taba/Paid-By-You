@@ -2,7 +2,6 @@
 
 import { useState, type ReactNode } from "react";
 import Button from "@mui/material/Button";
-import { LATEST_COUNT } from "@/components/showAll";
 
 /** Rows past the first few stay hidden until asked for. Rows opt in with SHOW_ALL_HIDDEN. */
 export function ShowAllQuarters({ total, children }: { total: number; children: ReactNode }) {
@@ -18,3 +17,7 @@ export function ShowAllQuarters({ total, children }: { total: number; children: 
     </div>
   );
 }
+
+export const LATEST_COUNT = 4;
+/** On a row: hidden while ShowAllQuarters shows only the latest. */
+export const SHOW_ALL_HIDDEN = "group-data-[all=false]:hidden";

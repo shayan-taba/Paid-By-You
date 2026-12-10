@@ -2,7 +2,6 @@ import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
 import { Explanation } from "@/components/Explanation";
 import { SOURCE } from "@/components/SourceSpending";
-import type { InvitationView } from "@/lib/data/disclosure";
 import { quarterKey, type QuarterFigures } from "@/lib/data/public-model";
 import { formatDollars, formatPeriod } from "@/lib/format";
 
@@ -11,12 +10,10 @@ export function LatestQuarter({
   quarters,
   all,
   slug,
-  invitations,
 }: {
   quarters: QuarterFigures[];
   all: QuarterFigures[];
   slug: string;
-  invitations: InvitationView[];
 }) {
   const first = quarters[0]!;
   const period = formatPeriod(first.periodStart, first.periodEnd);
@@ -48,7 +45,7 @@ export function LatestQuarter({
                 </p>
               )}
               <p className="mt-3 mb-0 text-sm">
-                <Explanation q={q} all={all} slug={slug} invitations={invitations} />
+                <Explanation q={q} all={all} slug={slug} />
               </p>
             </div>
           );

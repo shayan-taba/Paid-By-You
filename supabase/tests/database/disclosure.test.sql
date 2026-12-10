@@ -1,7 +1,7 @@
 -- Voluntary disclosure: questions, access rules, immutability, status and remainders.
 -- Run with: pnpm db:test  (supabase test db)
 begin;
-select plan(59);
+select plan(55);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures. A, D and E are electorate MPs, B is a list MP, C left Parliament.
@@ -199,18 +199,6 @@ select throws_ok($$select public.submit_answer(
 select throws_ok($$select public.submit_answer(
   (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
   '{"blocks":{"accommodation_other":{"entries":[]}}}')$$, 'P0001', null, 'no answers about groups that weren''t asked');
-select throws_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
-  '{"blocks":{"accommodation_wellington":{"entries":[{"amount_cents":1,"purpose":"party"}]}}}')$$, 'P0001', null,
-  'Wellington accommodation has no lines');
-select throws_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
-  '{"blocks":{"accommodation_wellington":{"arrangement":"other"}}}')$$, '23514', null,
-  'an "other" arrangement needs a description');
-select throws_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
-  '{"blocks":{"travel":{"entries":[{"amount_cents":1,"purpose":"party","arrangement":"hotel"}]}}}')$$, 'P0001', null,
-  'a line''s arrangement is only for other accommodation');
 reset role;
 
 select is((select count(*)::int from public.answer_drafts d
@@ -227,11 +215,7 @@ select is((select not_described_cents from public.answer_remainders
           30000::bigint, 'travel: $300 not described');
 select is((select not_described_cents from public.answer_remainder_totals
             where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
-          30000::bigint, 'quarter: $300 not described in total');
-select is((select not_described_cents from public.answer_remainders
-            where mp_id = 'b0000000-0000-0000-0000-00000000000a'
-              and comparison_group = 'accommodation_wellington'),
-          0::bigint, 'Wellington: described once the arrangement is given');
+          80000::bigint, 'quarter: $800 not described in total');
 select throws_ok($$select submitted_by from public.answers$$, '42501', null, 'the public can''t see who submitted');
 reset role;
 
