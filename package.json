@@ -80,5 +80,5 @@
   "engines": {
     "node": ">=24 <27"
   },
-  "license": "AGPL-3.0-only"
+  "license": "UNLICENSED"
 }
