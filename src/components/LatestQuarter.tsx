@@ -1,6 +1,7 @@
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
 import { Explanation } from "@/components/Explanation";
+import { MethodLink } from "@/components/MethodLink";
 import { SOURCE } from "@/components/SourceSpending";
 import type { InvitationView } from "@/lib/data/disclosure";
 import { quarterKey, type QuarterFigures } from "@/lib/data/public-model";
@@ -54,10 +55,11 @@ export function LatestQuarter({
           );
         })}
       </div>
-      <p className="mt-3 text-sm">
+      <p className="mt-3 flex flex-wrap justify-between gap-x-6 gap-y-1 text-sm">
         <AppLink href={`/mps/${slug}/${quarterKey(first.periodEnd)}`}>
           Every figure for {period}
         </AppLink>
+        <MethodLink anchor="explained" />
       </p>
     </section>
   );

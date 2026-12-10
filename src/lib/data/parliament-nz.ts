@@ -38,7 +38,7 @@ const text = (el: Element | null | undefined) =>
  */
 export function cleanPhotoUrl(src: string | null | undefined, base: string): string | null {
   if (!src) return null;
-  const url = new URL(src, base);
+  const url = new URL(src.replace(/&amp;/g, "&"), base);
   // MPs without a photo get the lazy-load placeholder; only real photos live under /media/.
   if (!url.pathname.startsWith("/media/") || /placeholder/i.test(url.pathname)) return null;
   return url.toString();

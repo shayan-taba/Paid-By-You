@@ -34,4 +34,4 @@ To report a vulnerability, use **Report a vulnerability** on this repository's S
 
 ## Licence
 
-Code is licensed under the [GNU Affero General Public License v3.0](LICENSE).
+The code is source-available, not open source: it's public to read, but copying, modifying, redistributing or reusing any of it needs written permission. See [LICENSE](LICENSE). This covers the code only, not the published expense data.

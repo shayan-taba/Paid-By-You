@@ -1,7 +1,9 @@
 import Link from "@mui/material/Link";
 import { AppLink } from "@/components/AppLink";
+import { sourceCodeUrl } from "@/lib/source-url";
 
 export function SiteFooter() {
+  const source = sourceCodeUrl();
   return (
     <footer className="mt-16 border-t border-[#D5D9DE] bg-[#F4F5F7]">
       <div className="mx-auto max-w-5xl space-y-2 px-4 py-8 text-sm text-[#4A525C]">
@@ -19,8 +21,16 @@ export function SiteFooter() {
         </p>
         <p>
           Independent and not affiliated with Parliament or any party.{" "}
-          <AppLink href="/about">About this site</AppLink> ·{" "}
+          <AppLink href="/about">How it works and who runs it</AppLink> ·{" "}
+          <AppLink href="/method">Method</AppLink> ·{" "}
+          <AppLink href="/corrections">Corrections</AppLink> ·{" "}
           <AppLink href="/office/sign-in">For MP offices</AppLink>
+          {source && (
+            <>
+              {" "}
+              · <Link href={source}>Source code</Link>
+            </>
+          )}
         </p>
       </div>
     </footer>

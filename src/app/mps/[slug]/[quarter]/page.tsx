@@ -4,12 +4,12 @@ import { notFound } from "next/navigation";
 import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
+import { StatusLine } from "@/components/disclosure/StatusLine";
+import { MethodLink } from "@/components/MethodLink";
 import { AnswerBlocks } from "@/components/disclosure/AnswerBlocks";
 import { DisclosurePanel } from "@/components/disclosure/DisclosurePanel";
 import { OwnWords } from "@/components/disclosure/OwnWords";
-import { StatusBadge } from "@/components/disclosure/StatusBadge";
 import { currentAnswer } from "@/components/disclosure/remainderTotal";
-import { statusText } from "@/components/disclosure/statusText";
 import { Explanation, invitationFor } from "@/components/Explanation";
 import { getMpInvitations, type InvitationView } from "@/lib/data/disclosure";
 import { notes, SOURCE } from "@/components/SourceSpending";
@@ -179,13 +179,21 @@ function OfficeAnswer({ inv, source }: { inv: InvitationView; source: string }) 
         label="The office's explanation, in its own words"
         meta={
           <>
-            <StatusBadge state={inv.status} /> {statusText(inv)}.
-            {current?.channel === "email" && " Sent by email and entered by us."}
-            {current && current.version > 1 && ` Version ${current.version}.`}
+            <StatusLine inv={inv}>
+              {current?.channel === "email" && " Sent by email and entered by us."}
+              {current && current.version > 1 && ` Version ${current.version}.`}
+            </StatusLine>
           </>
         }
       >
-        {current && <AnswerBlocks blocks={inv.blocks} answer={current.answer} />}
+        {current && (
+          <>
+            <AnswerBlocks blocks={inv.blocks} answer={current.answer} />
+            <p className="mt-3 mb-0">
+              <MethodLink anchor="explained" />
+            </p>
+          </>
+        )}
       </OwnWords>
       {earlier.length > 0 && (
         <details className="mt-6">

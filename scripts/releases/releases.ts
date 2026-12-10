@@ -4,6 +4,10 @@
  *   pnpm releases                       every release, newest first
  *   pnpm releases publish 3f2a9c1d      publish by id (the first 8 characters are enough)
  *   pnpm releases publish --all         publish every unpublished release that has its link
+ *   pnpm releases publish 3f2a9c1d --reason "Parliament reissued the file with ..."
+ *                                       a corrected version needs the reason, for /corrections
+ *   pnpm releases correct --reason "..." [--mp <slug>]
+ *                                       log a mistake the site made (not in the figures)
  *
  * Only published releases appear on the site. A release needs its xlsx link before it can be
  * published: add it to sources.csv in the release's folder and re-run `pnpm ingest --dir ... --commit`.
@@ -14,7 +18,11 @@ import { createScriptClient, describeError } from "../lib/db";
 
 const { values: opts, positionals } = parseArgs({
   allowPositionals: true,
-  options: { all: { type: "boolean", default: false } },
+  options: {
+    all: { type: "boolean", default: false },
+    reason: { type: "string" },
+    mp: { type: "string" },
+  },
 });
 
 type Release = {
@@ -25,6 +33,7 @@ type Release = {
   version: number;
   xlsx_url: string | null;
   published_at: string | null;
+  supersedes: string | null;
 };
 
 const db = createScriptClient();
@@ -32,7 +41,7 @@ const db = createScriptClient();
 async function load(): Promise<Release[]> {
   const { data, error } = await db
     .from("releases")
-    .select("id, source, period_start, period_end, version, xlsx_url, published_at")
+    .select("id, source, period_start, period_end, version, xlsx_url, published_at, supersedes")
     .order("period_start", { ascending: false })
     .order("source");
   if (error) throw error;
@@ -74,7 +83,23 @@ async function publish() {
     throw new Error("Give release ids (see pnpm releases) or --all");
   }
   const noLink = wanted.filter((r) => !r.xlsx_url && !r.published_at);
-  const ready = wanted.filter((r) => r.xlsx_url && !r.published_at);
+  let ready = wanted.filter((r) => r.xlsx_url && !r.published_at);
+  // A corrected version needs its reason logged first (the database checks this too).
+  const corrections = ready.filter((r) => r.supersedes);
+  const reason = opts.reason?.trim();
+  if (corrections.length === 1 && reason) {
+    const { error } = await db
+      .from("corrections")
+      .insert({ kind: "figures", release_id: corrections[0]!.id, reason });
+    if (error) throw error;
+  } else if (corrections.length) {
+    ready = ready.filter((r) => !r.supersedes);
+    console.log(
+      `${corrections.length} not published because they correct an earlier version. Publish each on its own with --reason "what changed and why":`,
+    );
+    for (const r of corrections)
+      console.log(`  ${r.id.slice(0, 8)}  ${r.source} ${r.period_start} v${r.version}`);
+  }
   if (ready.length) {
     const { error } = await db
       .from("releases")
@@ -95,10 +120,27 @@ async function publish() {
     console.log("Restart pnpm dev (or wait an hour in production) to see them on the site.");
 }
 
+/** Logs a mistake the site made, such as a figure shown under the wrong MP. */
+async function correct() {
+  const reason = opts.reason?.trim();
+  if (!reason) throw new Error('Give --reason "what was wrong and what changed"');
+  let mpId: string | null = null;
+  if (opts.mp) {
+    const { data, error } = await db.from("mps").select("id").eq("slug", opts.mp).maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error(`No MP with slug ${opts.mp}`);
+    mpId = data.id as string;
+  }
+  const { error } = await db.from("corrections").insert({ kind: "site", mp_id: mpId, reason });
+  if (error) throw error;
+  console.log("Logged. It shows on /corrections within the hour (restart pnpm dev locally).");
+}
+
 async function main() {
   const [command = "list"] = positionals;
   if (command === "list") return list();
   if (command === "publish") return publish();
+  if (command === "correct") return correct();
   throw new Error(`Unknown command ${command}. See the top of scripts/releases/releases.ts.`);
 }
 

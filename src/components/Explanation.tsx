@@ -2,7 +2,7 @@ import { AppLink } from "@/components/AppLink";
 import { NotDescribed } from "@/components/disclosure/NotDescribed";
 import { remainderTotal } from "@/components/disclosure/remainderTotal";
 import { StatusBadge } from "@/components/disclosure/StatusBadge";
-import { statusText } from "@/components/disclosure/statusText";
+import { StatusLine } from "@/components/disclosure/StatusLine";
 import type { InvitationView } from "@/lib/data/disclosure";
 import {
   coveredByDia,
@@ -61,21 +61,22 @@ export function Explanation({
   const left = remainderTotal(inv);
   return (
     <>
-      <StatusBadge state={inv.status} /> {statusText(inv)}.
-      {left != null && (
-        <>
-          {" "}
-          <NotDescribed cents={left} />.
-        </>
-      )}
-      {inv.versions.length > 0 && (
-        <>
-          {" "}
-          <AppLink href={`/mps/${slug}/${quarterKey(q.periodEnd)}#answer-${q.source}`}>
-            Read the answer
-          </AppLink>
-        </>
-      )}
+      <StatusLine inv={inv}>
+        {left != null && (
+          <>
+            {" "}
+            <NotDescribed cents={left} />.
+          </>
+        )}
+        {inv.versions.length > 0 && (
+          <>
+            {" "}
+            <AppLink href={`/mps/${slug}/${quarterKey(q.periodEnd)}#answer-${q.source}`}>
+              Read the answer
+            </AppLink>
+          </>
+        )}
+      </StatusLine>
     </>
   );
 }

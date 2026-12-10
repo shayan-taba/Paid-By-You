@@ -3,6 +3,7 @@ import { AppLink } from "@/components/AppLink";
 import { LinkButton } from "@/components/LinkButton";
 import { DisclosurePanel } from "@/components/disclosure/DisclosurePanel";
 import { DisclosureIcon } from "@/components/disclosure/DisclosureIcon";
+import { FiguresIcon } from "@/components/FiguresIcon";
 import { OwnWords } from "@/components/disclosure/OwnWords";
 import { ResponseSummary } from "@/components/disclosure/ResponseSummary";
 import { FIRST_ROUND, quarterKey } from "@/lib/data/public-model";
@@ -145,23 +146,5 @@ export default async function Home() {
         <AppLink href="/office/sign-in">Sign in to answer</AppLink>
       </section>
     </div>
-  );
-}
-
-/** The official figures, drawn as a small bar chart, for step 1. */
-function FiguresIcon() {
-  return (
-    <svg
-      width={28}
-      height={28}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" />
-    </svg>
   );
 }

@@ -5,8 +5,7 @@ import { redirect } from "next/navigation";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
-import { StatusBadge } from "@/components/disclosure/StatusBadge";
-import { statusText } from "@/components/disclosure/statusText";
+import { StatusLine } from "@/components/disclosure/StatusLine";
 import { TrustPanel } from "@/components/disclosure/TrustPanel";
 import { getInvitation, type InvitationView } from "@/lib/data/disclosure";
 import { formatPeriod } from "@/lib/format";
@@ -72,8 +71,9 @@ async function OfficeHome() {
                         {formatPeriod(i.round.periodStart, i.round.periodEnd)}
                       </p>
                       <p className="m-0 text-[0.9375rem] text-[#4A525C]">
-                        <StatusBadge state={i.status} /> {statusText(i)}.
-                        {!i.isOpen && " Closed: to correct it, reply to the invitation email."}
+                        <StatusLine inv={i}>
+                          {!i.isOpen && " Closed: to correct it, reply to the invitation email."}
+                        </StatusLine>
                       </p>
                     </div>
                     <AppLink href={`/office/invitations/${i.invitationId}`}>
