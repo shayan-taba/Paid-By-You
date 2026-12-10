@@ -8,7 +8,17 @@ import { SpendingChart } from "@/components/SpendingChart";
 import { AppLink } from "@/components/AppLink";
 import { LATEST_COUNT, SHOW_ALL_HIDDEN } from "@/components/showAll";
 import { ShowAllQuarters } from "@/components/ShowAllQuarters";
-import { allNil, coveredByDia, quarterKey, type QuarterFigures } from "@/lib/data/public-model";
+import { invitationFor } from "@/components/Explanation";
+import { STATES } from "@/components/disclosure/identity";
+import { StatusBadge } from "@/components/disclosure/StatusBadge";
+import type { InvitationView } from "@/lib/data/disclosure";
+import {
+  allNil,
+  coveredByDia,
+  FIRST_ROUND,
+  quarterKey,
+  type QuarterFigures,
+} from "@/lib/data/public-model";
 import { formatDollars, formatPeriod, ordinal } from "@/lib/format";
 
 export const SOURCE = {
@@ -52,12 +62,15 @@ export function SourceSpending({
   quarters,
   all,
   slug,
+  invitations,
 }: {
   source: keyof typeof SOURCE;
   quarters: QuarterFigures[];
   all: QuarterFigures[];
   slug: string;
+  invitations: InvitationView[];
 }) {
+  const asked = source === "parliament";
   const text = SOURCE[source];
   const g = (q: QuarterFigures, k: keyof QuarterFigures["groups"]) => q.groups[k] ?? 0;
   const separateName =
@@ -135,6 +148,7 @@ export function SourceSpending({
                 <TableCell align="right">Travel</TableCell>
                 <TableCell align="right">Total</TableCell>
                 <TableCell align="right">{separateName}</TableCell>
+                {asked && <TableCell>Explanation</TableCell>}
                 <TableCell>Notes</TableCell>
               </TableRow>
             </TableHead>
@@ -158,6 +172,11 @@ export function SourceSpending({
                     {formatDollars(g(q, "total"))}
                   </TableCell>
                   <TableCell align="right">{formatDollars(g(q, "reported_separately"))}</TableCell>
+                  {asked && (
+                    <TableCell className="whitespace-nowrap">
+                      <QuarterStatus q={q} slug={slug} invitations={invitations} />
+                    </TableCell>
+                  )}
                   <TableCell className="min-w-56 text-sm">
                     {notes(q, all).map((n) => (
                       <span key={n} className="block">
@@ -175,5 +194,35 @@ export function SourceSpending({
         Each quarter opens its own page, with every column as published and the source files.
       </Typography>
     </section>
+  );
+}
+
+/** The explanation column: a status badge, linked to the answer when there is one. */
+function QuarterStatus({
+  q,
+  slug,
+  invitations,
+}: {
+  q: QuarterFigures;
+  slug: string;
+  invitations: InvitationView[];
+}) {
+  const inv = invitationFor(q, invitations);
+  if (!inv) {
+    return (q.groups.total ?? 0) > 0 && q.periodStart >= FIRST_ROUND ? (
+      <StatusBadge state="not_asked" />
+    ) : (
+      <span className="text-[#4A525C]">–</span>
+    );
+  }
+  if (!inv.versions.length) return <StatusBadge state={inv.status} />;
+  return (
+    <AppLink
+      href={`/mps/${slug}/${quarterKey(q.periodEnd)}#answer-parliament`}
+      underline="none"
+      aria-label={`${formatPeriod(q.periodStart, q.periodEnd)}: ${STATES[inv.status].label}. Read the answer`}
+    >
+      <StatusBadge state={inv.status} />
+    </AppLink>
   );
 }

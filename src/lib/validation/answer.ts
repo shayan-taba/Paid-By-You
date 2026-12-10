@@ -30,25 +30,35 @@ export const OUTLIER_REASONS = {
   other: "Other",
 } as const;
 
-/** The groups an office can be asked about, in the order the form asks them. */
+/** The groups an office is asked to explain, in the order the form asks them. */
 export const ASKED_GROUPS: ExpenseGroup[] = [
   "travel",
   "accommodation_wellington",
   "accommodation_other",
-  "reported_separately",
 ];
 
 /**
- * Names for the form and the questions. "Reported separately" is Parliament's
- * inter-parliamentary travel, which is overseas, so the form says so.
+ * Shown on the invitation but not asked about: Parliament's "reported separately" column is
+ * inter-parliamentary travel, official delegations already published by Parliament and the
+ * Office of the Clerk (ADR-017). An MP's own international travel is part of travel.
  */
+export const INFO_GROUPS: ExpenseGroup[] = ["reported_separately"];
+
 export const QUESTION_NAMES: Record<ExpenseGroup, string> = {
   travel: "Travel",
   accommodation_wellington: "Wellington accommodation",
   accommodation_other: "Other accommodation",
-  reported_separately: "Overseas travel (reported separately)",
+  reported_separately: "Inter-parliamentary travel",
   total: "Total",
 };
+
+/** Travel's published parts, where the release splits it. VIP transport counts as domestic. */
+export const TRAVEL_PARTS = {
+  domestic: "Domestic travel",
+  international: "International travel",
+} as const;
+export type TravelPart = keyof typeof TRAVEL_PARTS;
+export const PART_KEYS = Object.keys(TRAVEL_PARTS) as TravelPart[];
 
 /**
  * Wellington accommodation is always for being at Parliament, so it isn't split into lines:
@@ -59,25 +69,63 @@ export const ARRANGEMENT_ONLY: ExpenseGroup = "accommodation_wellington";
 /** What each line asks for, by group. */
 export const ENTRY_FIELDS: Record<
   ExpenseGroup,
-  { trips?: true; nights?: true; arrangement?: true; regions?: string }
+  { trips?: true; nights?: true; arrangement?: true; regions?: true }
 > = {
-  travel: { trips: true, regions: "Where in NZ (main regions)" },
-  accommodation_other: { nights: true, arrangement: true, regions: "Where in NZ (region)" },
+  travel: { trips: true, regions: true },
+  accommodation_other: { nights: true, arrangement: true, regions: true },
   accommodation_wellington: {},
-  reported_separately: { regions: "Country or region" },
+  reported_separately: {},
   total: {},
 };
 
-/** A worked example for each question, shown until the office starts typing. */
-export const EXAMPLES: Partial<Record<ExpenseGroup, string>> = {
-  travel:
-    "$1,240 · Electorate or constituency work · 6 trips · Northland · Flights to Kaitaia for electorate clinics",
-  accommodation_wellington:
-    'Rented. Anything else: "Moved from renting to owning in May" or "Shared with another MP"',
-  accommodation_other:
-    "$860 · Select committee · 4 nights · Hotel · Otago · Finance and Expenditure Committee hearings in Dunedin",
-  reported_separately:
-    "$7,900 · Other parliamentary business · Australia · Delegation to the Australian Parliament on trade",
+/** The "where" field's label, which depends on what's being explained. */
+export function regionsLabel(group: ExpenseGroup, part?: TravelPart | ""): string {
+  if (group === "accommodation_other") return "Where in NZ (region)";
+  if (part === "domestic") return "Where in NZ (main regions)";
+  if (part === "international") return "Where (countries)";
+  return "Where (NZ regions or countries)";
+}
+
+export type ExampleField = { label: string; value: string };
+
+/**
+ * A worked example for each section, field by field in the form's order, shown until the
+ * office starts typing. Keyed by group, or "travel:domestic" for a part.
+ */
+export const EXAMPLES: Record<string, ExampleField[]> = {
+  travel: [
+    { label: "Amount", value: "$1,240" },
+    { label: "Purpose", value: "Electorate or constituency work" },
+    { label: "Trips", value: "6" },
+    { label: "Where", value: "Northland" },
+    { label: "What it was for", value: "Flights to Kaitaia for electorate clinics" },
+  ],
+  "travel:domestic": [
+    { label: "Amount", value: "$1,240" },
+    { label: "Purpose", value: "Electorate or constituency work" },
+    { label: "Trips", value: "6" },
+    { label: "Where", value: "Northland" },
+    { label: "What it was for", value: "Flights to Kaitaia for electorate clinics" },
+  ],
+  "travel:international": [
+    { label: "Amount", value: "$4,800" },
+    { label: "Purpose", value: "Select committee" },
+    { label: "Trips", value: "1" },
+    { label: "Where", value: "Australia" },
+    { label: "What it was for", value: "Foreign Affairs Committee visit to Canberra" },
+  ],
+  accommodation_wellington: [
+    { label: "Arrangement", value: "Rented" },
+    { label: "Anything else", value: "Moved from renting to owning in May" },
+  ],
+  accommodation_other: [
+    { label: "Amount", value: "$860" },
+    { label: "Purpose", value: "Select committee" },
+    { label: "Nights", value: "4" },
+    { label: "Stay", value: "Hotel" },
+    { label: "Where", value: "Otago" },
+    { label: "What it was for", value: "Committee hearings in Dunedin" },
+  ],
 };
 
 export const MAX_ENTRIES = 5;
@@ -93,6 +141,7 @@ export const entrySchema = z
     regions: z.string().trim().max(100, "Up to 100 characters").optional(),
     detail: z.string().trim().max(200, "Up to 200 characters").optional(),
     arrangement: z.enum(["owned", "rented", "hotel", "other"]).optional(),
+    part: z.enum(["domestic", "international"]).optional(),
   })
   .refine((e) => e.purpose !== "other" || (e.detail ?? "").length > 0, {
     message: 'Say what it was for when the purpose is "Other"',
@@ -101,7 +150,17 @@ export const entrySchema = z
 
 export const blockSchema = z
   .object({
-    entries: z.array(entrySchema).max(MAX_ENTRIES, `Up to ${MAX_ENTRIES} lines`),
+    // Up to 5 lines, or 5 for each part of split travel.
+    entries: z
+      .array(entrySchema)
+      .max(MAX_ENTRIES * PART_KEYS.length, `Up to ${MAX_ENTRIES} lines`)
+      .refine(
+        (es) =>
+          ["", ...PART_KEYS].every(
+            (p) => es.filter((e) => (e.part ?? "") === p).length <= MAX_ENTRIES,
+          ),
+        `Up to ${MAX_ENTRIES} lines`,
+      ),
     arrangement: z.enum(["owned", "rented", "hotel", "other"]).optional(),
     arrangement_detail: z.string().trim().max(300, "Up to 300 characters").optional(),
     outlier_reason: z
@@ -150,6 +209,7 @@ export function tidyAnswer(a: Answer): Answer {
       if (e.regions) out.regions = e.regions;
       if (e.detail) out.detail = e.detail;
       if (e.arrangement) out.arrangement = e.arrangement;
+      if (e.part) out.part = e.part;
       return out;
     });
     const block: BlockAnswer = { entries };
@@ -165,28 +225,57 @@ export function tidyAnswer(a: Answer): Answer {
   return out;
 }
 
-/** What each block's official figure leaves undescribed, as the form shows it live. */
+export type Official = {
+  group: string;
+  officialCents: number;
+  parts?: { part: TravelPart; officialCents: number }[];
+};
+export type Remainder = { described: number; notDescribed: number; over: number };
+
+const sumLines = (es: Entry[]) =>
+  es.reduce((s, e) => s + (Number.isFinite(e.amount_cents) ? e.amount_cents : 0), 0);
+
+/**
+ * What each block's official figure leaves undescribed, as the form shows it live and the
+ * database works it out. Split travel is measured part by part, so extra domestic lines
+ * can't cover missing international ones.
+ */
 export function remainders(
-  official: { group: string; officialCents: number }[],
+  official: Official[],
   a: Answer,
-): Record<string, { described: number; notDescribed: number; over: number }> {
-  const out: Record<string, { described: number; notDescribed: number; over: number }> = {};
+): Record<string, Remainder & { parts?: Partial<Record<TravelPart, Remainder>> }> {
+  const out: Record<string, Remainder & { parts?: Partial<Record<TravelPart, Remainder>> }> = {};
   for (const b of official) {
     const block = a.blocks[b.group];
-    const described =
-      b.group === ARRANGEMENT_ONLY
-        ? block?.arrangement
-          ? b.officialCents
-          : 0
-        : (block?.entries ?? []).reduce(
-            (s, e) => s + (Number.isFinite(e.amount_cents) ? e.amount_cents : 0),
-            0,
-          );
-    out[b.group] = {
-      described,
-      notDescribed: Math.max(b.officialCents - described, 0),
-      over: Math.max(described - b.officialCents, 0),
-    };
+    const entries = block?.entries ?? [];
+    if (b.group === ARRANGEMENT_ONLY) {
+      const d = block?.arrangement ? b.officialCents : 0;
+      out[b.group] = { described: d, notDescribed: b.officialCents - d, over: 0 };
+    } else if (b.parts?.length) {
+      const parts: Partial<Record<TravelPart, Remainder>> = {};
+      for (const p of b.parts) {
+        const d = sumLines(entries.filter((e) => e.part === p.part));
+        parts[p.part] = {
+          described: d,
+          notDescribed: Math.max(p.officialCents - d, 0),
+          over: Math.max(d - p.officialCents, 0),
+        };
+      }
+      const all = Object.values(parts);
+      out[b.group] = {
+        described: sumLines(entries),
+        notDescribed: all.reduce((s, r) => s + r.notDescribed, 0),
+        over: all.reduce((s, r) => s + r.over, 0),
+        parts,
+      };
+    } else {
+      const d = sumLines(entries);
+      out[b.group] = {
+        described: d,
+        notDescribed: Math.max(b.officialCents - d, 0),
+        over: Math.max(d - b.officialCents, 0),
+      };
+    }
   }
   return out;
 }

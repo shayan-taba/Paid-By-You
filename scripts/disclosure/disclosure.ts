@@ -22,6 +22,7 @@
  *   pnpm disclosure delegate remove <slug> <address>
  *   pnpm disclosure release <round> <slug> [--was-sent]   after a run stopped mid-send
  *   pnpm disclosure reset-test <round>                      local test rounds only: unsend, to send again
+ *   pnpm disclosure clear-test <round>                      local test rounds only: delete its answers and drafts
  *
  * <round> is the start of a round id, as `pnpm disclosure` lists them.
  * Sending needs SITE_URL, DISCLOSURE_FROM, DISCLOSURE_CONTACT (DISCLOSURE_SENDER_NAME is optional) and the
@@ -227,7 +228,7 @@ async function prepare() {
   const outliers = invites.flatMap((i) => i.blocks.filter((b) => b.outlier).map(() => i.slug));
   const noEmail = invites.filter((i) => !i.email);
   console.log(
-    `Round ${id.slice(0, 8)}: ${invites.length} MPs invited, ${outliers.length} flagged figures.`,
+    `Round ${id.slice(0, 8)}: ${invites.length} MPs invited, ${outliers.length} figures flagged by the comparison rule (for the quarter report; offices aren't asked about them).`,
   );
   if (noEmail.length) {
     console.log(`${noEmail.length} have no official address yet (pnpm disclosure emails).`);
@@ -328,7 +329,7 @@ async function invitationsFor(roundId: string): Promise<Invite[]> {
   const { data, error } = await db
     .from("invitations")
     .select(
-      "id, mp_id, sent_at, sent_to, send_attempted_at, reminded_at, remind_attempted_at, revoked_at, mps(slug, full_name, official_email), disclosure_blocks(comparison_group, official_cents, outlier, outlier_rule)",
+      "id, mp_id, sent_at, sent_to, send_attempted_at, reminded_at, remind_attempted_at, revoked_at, mps(slug, full_name, official_email), disclosure_blocks(comparison_group, official_cents, outlier, outlier_rule, disclosure_block_parts(part, official_cents, vip_cents))",
     )
     .eq("round_id", roundId)
     .is("revoked_at", null);
@@ -353,6 +354,11 @@ async function invitationsFor(roundId: string): Promise<Invite[]> {
       official_cents: number;
       outlier: boolean;
       outlier_rule: string | null;
+      disclosure_block_parts: {
+        part: "domestic" | "international";
+        official_cents: number;
+        vip_cents: number;
+      }[];
     }[];
   };
   return (data as unknown as Row[])
@@ -373,6 +379,17 @@ async function invitationsFor(roundId: string): Promise<Invite[]> {
           officialCents: Number(b.official_cents),
           outlier: b.outlier,
           outlierRule: b.outlier_rule,
+          ...(b.disclosure_block_parts?.length
+            ? {
+                parts: [...b.disclosure_block_parts]
+                  .sort((x, y) => x.part.localeCompare(y.part))
+                  .map((p) => ({
+                    part: p.part,
+                    officialCents: Number(p.official_cents),
+                    vipCents: Number(p.vip_cents),
+                  })),
+              }
+            : {}),
         }))
         .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)),
     }))
@@ -759,6 +776,23 @@ async function resetTest() {
   );
 }
 
+/**
+ * Deletes a local test round's answers, declines, withdrawals and drafts, so the form starts
+ * empty again. Real rounds are refused here and by the database.
+ */
+async function clearTest() {
+  const r = await round(positionals[1]);
+  if (!isTestRound(r) || !isLocalDb()) {
+    throw new Error("clear-test only works on a test round in the local database");
+  }
+  const { data, error } = await db.rpc("clear_test_round", { target_round: r.id });
+  if (error) throw error;
+  const n = data as { answered: number; declined: number; drafts: number };
+  console.log(
+    `${label(r)}: deleted ${n.answered} answer(s), ${n.declined} decline(s) and ${n.drafts} draft(s).`,
+  );
+}
+
 async function release() {
   const r = await round(positionals[1]);
   const slug = positionals[2];
@@ -801,7 +835,8 @@ async function replyTemplate() {
   if (!i) throw new Error(`${slug} isn't invited in this round`);
   const blocks: Record<string, unknown> = {};
   for (const b of i.blocks) {
-    const line = {
+    if (b.group === "reported_separately") continue; // shown, not asked about (ADR-017)
+    const line = (part?: string) => ({
       amount_cents: 0,
       purpose: "electorate",
       trips: null,
@@ -809,13 +844,17 @@ async function replyTemplate() {
       regions: "",
       detail: "",
       ...(b.group === "accommodation_other" ? { arrangement: null } : {}),
-    };
+      ...(part ? { part } : {}),
+    });
     blocks[b.group] = {
       official: formatDollars(b.officialCents),
       ...(b.group === "accommodation_wellington"
         ? { arrangement: null, arrangement_detail: "" }
-        : { entries: [line] }),
-      ...(b.outlier ? { outlier_reason: null, outlier_detail: "" } : {}),
+        : {
+            entries: b.parts?.length
+              ? b.parts.filter((p) => p.officialCents > 0).map((p) => line(p.part))
+              : [line()],
+          }),
       ...(r.source === "executive" && b.group === "travel"
         ? { share_minister: null, share_staff: null, share_spouse: null }
         : {}),
@@ -834,7 +873,7 @@ async function replyTemplate() {
         ...(r.source === "parliament" ? { family_trips: null } : {}),
         blocks,
         _help:
-          "kind: answered or declined. purpose: electorate, select_committee, party, parliamentary_other, ministerial (DIA only), other. arrangement (Wellington, and each other-accommodation line): owned, rented, hotel, other; arrangement_detail is needed for other. outlier_reason: committee_or_electorate_travel, large_or_remote_electorate, one_off_event, late_processed_costs, other. Amounts in cents. Delete entries that aren't used.",
+          "kind: answered or declined. purpose: electorate, select_committee, party, parliamentary_other, ministerial (DIA only), other. arrangement (Wellington, and each other-accommodation line): owned, rented, hotel, other; arrangement_detail is needed for other. part (split travel only): domestic or international. Amounts in cents. Delete entries that aren't used.",
       },
       null,
       2,
@@ -964,6 +1003,7 @@ async function main() {
     delegate,
     release,
     "reset-test": resetTest,
+    "clear-test": clearTest,
   };
   const run = commands[command];
   if (!run)

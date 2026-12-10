@@ -13,6 +13,8 @@ export type Row = {
   regions: string;
   detail: string;
   arrangement: string;
+  /** "domestic" or "international" for split travel, else "". */
+  part: string;
 };
 export type BlockForm = {
   rows: Row[];
@@ -23,7 +25,7 @@ export type BlockForm = {
 };
 export type FormState = { blocks: Record<string, BlockForm>; family_trips: string; note: string };
 
-export const emptyRow = (): Row => ({
+export const emptyRow = (part = ""): Row => ({
   amount: "",
   purpose: "",
   trips: "",
@@ -31,7 +33,12 @@ export const emptyRow = (): Row => ({
   regions: "",
   detail: "",
   arrangement: "",
+  part,
 });
+
+/** One empty line per part for split travel, else one empty line. */
+const startRows = (b: Block): Row[] =>
+  b.parts?.length ? b.parts.map((p) => emptyRow(p.part)) : [emptyRow()];
 const emptyBlock = (): BlockForm => ({
   rows: [emptyRow()],
   arrangement: "",
@@ -65,8 +72,9 @@ export function initialState(blocks: Block[], from?: Answer | FormState | null):
             regions: e.regions ?? "",
             detail: e.detail ?? "",
             arrangement: e.arrangement ?? "",
+            part: e.part ?? "",
           }))
-        : [emptyRow()],
+        : startRows(b),
       arrangement: prev?.arrangement ?? "",
       arrangement_detail: prev?.arrangement_detail ?? "",
       outlier_reason: prev?.outlier_reason ?? "",
@@ -84,7 +92,16 @@ function fromDraft(blocks: Block[], d: FormState): FormState {
     out.blocks[b.group] = {
       ...emptyBlock(),
       ...saved,
-      rows: saved?.rows?.length ? saved.rows.map((r) => ({ ...emptyRow(), ...r })) : [emptyRow()],
+      rows: saved?.rows?.length
+        ? saved.rows.map((r) => {
+            const row = { ...emptyRow(), ...r };
+            // A draft saved before travel was split: put its lines under the first part.
+            if (b.parts?.length && !b.parts.some((p) => p.part === row.part)) {
+              row.part = b.parts[0]!.part;
+            }
+            return row;
+          })
+        : startRows(b),
     };
   }
   return out;
@@ -124,6 +141,7 @@ export function toAnswer(f: FormState): { answer: Answer; errors: Record<string,
         regions: r.regions,
         detail: r.detail,
         ...(r.arrangement ? { arrangement: r.arrangement as never } : {}),
+        ...(r.part ? { part: r.part as never } : {}),
       });
     });
     blocks[group] = {

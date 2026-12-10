@@ -1,3 +1,4 @@
+import { DisclosureIcon } from "@/components/disclosure/DisclosureIcon";
 import { AppLink } from "@/components/AppLink";
 
 export function SiteHeader() {
@@ -13,15 +14,26 @@ export function SiteHeader() {
           Paid By You
         </AppLink>
         <nav aria-label="Main">
-          <ul className="flex gap-6 text-[0.9375rem]">
+          <ul className="flex flex-wrap gap-x-6 gap-y-1 text-[0.9375rem]">
             <li>
               <AppLink href="/mps" underline="hover" color="text.primary">
                 MPs
               </AppLink>
             </li>
             <li>
-              <AppLink href="/mps/former" underline="hover" color="text.primary">
-                Former MPs
+              <AppLink
+                href="/responses"
+                underline="hover"
+                color="text.primary"
+                className="inline-flex items-center gap-1.5"
+              >
+                <DisclosureIcon size={18} className="text-[#5B3A84]" />
+                Who answered
+              </AppLink>
+            </li>
+            <li>
+              <AppLink href="/about" underline="hover" color="text.primary">
+                How it works
               </AppLink>
             </li>
           </ul>

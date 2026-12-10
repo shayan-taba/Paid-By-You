@@ -48,10 +48,10 @@ describe("invitation email", () => {
     expect(text).not.toMatch(/urgent|act now|final notice|immediately/i);
   });
 
-  it("numbers the questions with the MP's figures, and flags only the outlier", () => {
+  it("numbers the questions with the MP's figures, and doesn't ask about flags", () => {
     expect(text).toContain("1. Travel: $12,345");
     expect(text).toContain("2. Wellington accommodation: $500");
-    expect(text.match(/above the published comparison rule/g)).toHaveLength(1);
+    expect(text).not.toMatch(/comparison rule|main reason/);
     expect(text).toContain("3. Family travel");
     expect(text).toContain("4. Anything you'd like readers to know");
   });
@@ -64,15 +64,15 @@ describe("invitation email", () => {
 
   it("asks for up to 5 lines, with an example", () => {
     expect(text).toContain("Up to 5 lines, each with: amount, purpose, number of trips");
-    expect(text).toContain("For example: $1,240");
+    expect(text).toContain(
+      "For example: Amount: $1,240 · Purpose: Electorate or constituency work",
+    );
     expect(text).toContain("That covers the whole figure.");
     expect(text).toContain('always when the purpose is "other"');
   });
 
   it("acknowledges nil figures without asking about them", () => {
-    expect(text).toContain(
-      "Nil this quarter, so nothing to explain: Other accommodation, Overseas travel (reported separately).",
-    );
+    expect(text).toContain("Nil this quarter, so nothing to explain: Other accommodation.");
   });
 
   it("has one plain link and no tracking", () => {
@@ -113,5 +113,37 @@ describe("reminder email", () => {
     const { text } = reminderEmail({ ...base, answeredSoFar: 18 }, from);
     expect(text).toContain("18 MPs have answered so far this quarter.");
     expect(reminderEmail({ ...base, answeredSoFar: 1 }, from).text).toContain("1 MP has answered");
+  });
+
+  it("splits travel into its parts, and shows inter-parliamentary travel without asking", () => {
+    const split = invitationEmail(
+      {
+        ...base,
+        blocks: [
+          {
+            group: "travel",
+            officialCents: 235000,
+            outlier: false,
+            outlierRule: null,
+            parts: [
+              { part: "domestic", officialCents: 35000, vipCents: 5000 },
+              { part: "international", officialCents: 200000, vipCents: 0 },
+            ],
+          },
+          {
+            group: "reported_separately",
+            officialCents: 400000,
+            outlier: false,
+            outlierRule: null,
+          },
+        ],
+      },
+      from,
+    ).text;
+    expect(split).toContain("Domestic travel: $350 (includes $50 of VIP transport).");
+    expect(split).toContain("International travel: $2,000.");
+    expect(split).toContain("Up to 5 lines for each");
+    expect(split).toContain("Inter-parliamentary travel: $4,000. These are official delegations");
+    expect(split).toContain("2. Family travel");
   });
 });

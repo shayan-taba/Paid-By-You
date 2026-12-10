@@ -1,0 +1,155 @@
+import Table from "@mui/material/Table";
+import TableBody from "@mui/material/TableBody";
+import TableCell from "@mui/material/TableCell";
+import TableHead from "@mui/material/TableHead";
+import TableRow from "@mui/material/TableRow";
+import Typography from "@mui/material/Typography";
+import { AppLink } from "@/components/AppLink";
+import { PartyTag } from "@/components/PartyTag";
+import { DisclosurePanel } from "@/components/disclosure/DisclosurePanel";
+import { ResponseSummary } from "@/components/disclosure/ResponseSummary";
+import { StatusBadge } from "@/components/disclosure/StatusBadge";
+import { formatNzDate, formatPeriod } from "@/lib/format";
+import { partyName } from "@/lib/parties";
+import type { SentRound } from "@/lib/data/responses";
+import { byParty, countStatuses, sortByName, type ResponseRow } from "@/lib/data/responses-model";
+
+/** One round: the summary, a table by party, and every invited MP. Name order, no ranking. */
+export function RoundResponses({
+  round,
+  rounds,
+  rows,
+}: {
+  round: SentRound;
+  rounds: SentRound[];
+  rows: ResponseRow[];
+}) {
+  const period = formatPeriod(round.periodStart, round.periodEnd);
+  const counts = countStatuses(rows);
+  const parties = byParty(rows, partyName);
+  return (
+    <>
+      <Typography variant="h1" gutterBottom>
+        Who answered: {period}
+      </Typography>
+      <Typography className="mb-6 max-w-3xl" color="text.secondary">
+        Every MP with Parliamentary Service spending this quarter was sent the same questions about
+        their own figures on {formatNzDate(round.invitedAt)}
+        {round.deadlineAt && `, with answers due by ${formatNzDate(round.deadlineAt)}`}. Answering
+        is voluntary. MPs with no spending that quarter, including most ministers, weren&apos;t
+        asked.
+      </Typography>
+
+      <section aria-labelledby="summary-heading" className="mb-10">
+        <h2 id="summary-heading" className="sr-only">
+          Summary
+        </h2>
+        <DisclosurePanel label="Who answered">
+          <ResponseSummary counts={counts} />
+        </DisclosurePanel>
+      </section>
+
+      <section aria-labelledby="party-heading" className="mb-10">
+        <Typography variant="h2" id="party-heading" gutterBottom>
+          By party
+        </Typography>
+        <div className="overflow-x-auto" role="region" aria-label="Responses by party" tabIndex={0}>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Party</TableCell>
+                <TableCell align="right">Asked</TableCell>
+                <TableCell align="right">Answered</TableCell>
+                <TableCell align="right">Declined</TableCell>
+                <TableCell align="right">No response</TableCell>
+                <TableCell align="right">Not yet answered</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {parties.map(({ party, counts: c }) => (
+                <TableRow key={party}>
+                  <TableCell>{party}</TableCell>
+                  <TableCell align="right">{c.total}</TableCell>
+                  <TableCell align="right">{c.responded}</TableCell>
+                  <TableCell align="right">{c.declined}</TableCell>
+                  <TableCell align="right">{c.no_response}</TableCell>
+                  <TableCell align="right">{c.invited}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        <Typography variant="body2" color="text.secondary" className="mt-2">
+          Parties in alphabetical order. Party is each MP&apos;s current party.
+        </Typography>
+      </section>
+
+      <section aria-labelledby="mps-heading" className="mb-10">
+        <Typography variant="h2" id="mps-heading" gutterBottom>
+          Every MP asked
+        </Typography>
+        <div className="overflow-x-auto" role="region" aria-label="Responses by MP" tabIndex={0}>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>MP</TableCell>
+                <TableCell>Party</TableCell>
+                <TableCell>Status</TableCell>
+                <TableCell>Answer</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {sortByName(rows).map((r) => (
+                <TableRow key={r.invitationId}>
+                  <TableCell>
+                    <AppLink href={`/mps/${r.slug}`}>{r.name}</AppLink>
+                    <span className="block text-sm text-[#4A525C]">{r.electorate ?? "List"}</span>
+                  </TableCell>
+                  <TableCell>
+                    <PartyTag party={r.party} />
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge state={r.status} />
+                    {r.answeredAt && r.status !== "withdrawn" && (
+                      <span className="block text-sm text-[#4A525C]">
+                        {formatNzDate(r.answeredAt)}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {r.status === "answered" || r.status === "answered_late" ? (
+                      <AppLink href={`/mps/${r.slug}/${round.key}#answer-parliament`}>
+                        Read it
+                      </AppLink>
+                    ) : (
+                      <span className="text-[#4A525C]">None</span>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </section>
+
+      {rounds.length > 1 && (
+        <nav aria-labelledby="rounds-heading">
+          <Typography variant="h2" id="rounds-heading" gutterBottom>
+            Other quarters
+          </Typography>
+          <ul className="m-0 flex list-none flex-wrap gap-x-6 gap-y-2 p-0">
+            {rounds
+              .filter((r) => r.id !== round.id)
+              .map((r) => (
+                <li key={r.id}>
+                  <AppLink href={`/responses/${r.key}`}>
+                    {formatPeriod(r.periodStart, r.periodEnd)}
+                  </AppLink>
+                </li>
+              ))}
+          </ul>
+        </nav>
+      )}
+    </>
+  );
+}

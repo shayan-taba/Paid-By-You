@@ -34,7 +34,7 @@ export function LatestQuarter({
           const g = (k: keyof QuarterFigures["groups"]) => q.groups[k] ?? 0;
           const total = g("total");
           return (
-            <div key={q.releaseId} className="rounded border border-[#D5D9DE] p-5">
+            <div key={q.releaseId} className="overflow-hidden rounded border border-[#D5D9DE] p-5">
               <p className="m-0 text-sm text-[#4A525C]">{SOURCE[q.source].heading}</p>
               <p className="mt-1 mb-2 text-[1.75rem] font-semibold">
                 {total === 0 ? "Nil" : formatDollars(total)}
@@ -47,7 +47,7 @@ export function LatestQuarter({
                     ` · ${formatDollars(g("reported_separately"))} reported separately`}
                 </p>
               )}
-              <p className="mt-3 mb-0 text-sm">
+              <p className="-mx-5 mt-4 -mb-5 border-t border-[#8E79B0] bg-[#F5F1FA] px-5 py-3 text-sm">
                 <Explanation q={q} all={all} slug={slug} invitations={invitations} />
               </p>
             </div>

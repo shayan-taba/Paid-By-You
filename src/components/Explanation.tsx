@@ -1,5 +1,7 @@
 import { AppLink } from "@/components/AppLink";
+import { NotDescribed } from "@/components/disclosure/NotDescribed";
 import { remainderTotal } from "@/components/disclosure/remainderTotal";
+import { StatusBadge } from "@/components/disclosure/StatusBadge";
 import { statusText } from "@/components/disclosure/statusText";
 import type { InvitationView } from "@/lib/data/disclosure";
 import {
@@ -8,7 +10,7 @@ import {
   quarterKey,
   type QuarterFigures,
 } from "@/lib/data/public-model";
-import { formatDollars, formatPeriod } from "@/lib/format";
+import { formatPeriod } from "@/lib/format";
 
 /** The invitation that asked about this quarter's figures, if any. */
 export function invitationFor(q: QuarterFigures, invitations: InvitationView[]) {
@@ -35,8 +37,7 @@ export function Explanation({
   if (q.source === "executive") {
     return (
       <>
-        <strong>Explanation:</strong> Not asked.{" "}
-        <AppLink href={`/mps/${slug}#executive`}>Why</AppLink>
+        <StatusBadge state="not_asked" /> <AppLink href={`/mps/${slug}#executive`}>Why</AppLink>
       </>
     );
   }
@@ -44,28 +45,27 @@ export function Explanation({
     return coveredByDia(q, all) ? (
       <>Costs met by DIA while a minister.</>
     ) : (
-      <>Nothing to explain.</>
+      <>Nil, so nothing to explain.</>
     );
   }
   const inv = invitationFor(q, invitations);
   if (!inv) {
     return (
       <>
-        <strong>Explanation:</strong> Not asked
-        {q.periodStart < FIRST_ROUND
-          ? `. Questions start with ${formatPeriod(FIRST_ROUND, "2027-03-31")}.`
-          : "."}
+        <StatusBadge state="not_asked" />
+        {q.periodStart < FIRST_ROUND &&
+          ` Questions start with ${formatPeriod(FIRST_ROUND, "2027-03-31")}.`}
       </>
     );
   }
   const left = remainderTotal(inv);
   return (
     <>
-      <strong>Explanation:</strong> {statusText(inv)}.
+      <StatusBadge state={inv.status} /> {statusText(inv)}.
       {left != null && (
         <>
           {" "}
-          Not described by the office: <strong>{formatDollars(left)}</strong>.
+          <NotDescribed cents={left} />.
         </>
       )}
       {inv.versions.length > 0 && (

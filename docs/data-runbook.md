@@ -87,7 +87,7 @@ pnpm disclosure invite <round> --test-to <your address>
 pnpm disclosure invite <round> --send
 ```
 
-- `prepare` builds each sitting MP's questions from their published figures and flags figures above the comparison rule. It lists MPs with no official address: add each from their parliament.nz page with `set-email`, then run `prepare` again (it only adds what's missing).
+- `prepare` builds each sitting MP's questions from their published figures, splits travel into domestic and international where the release does, and flags figures above the comparison rule (for the quarter report; offices aren't asked about flags). To see the split on a test round that was already prepared, run `reset-test` and `prepare` again. It lists MPs with no official address: add each from their parliament.nz page with `set-email`, then run `prepare` again (it only adds what's missing).
 - `prepare` also lists who wasn't asked and why: MPs who left Parliament (expected), terms flagged for checking or with no open term (check with `pnpm review` before sending), and sitting MPs with nothing to ask about, such as ministers, whose costs DIA pays (not asked in v1).
 - `invite --send` on a real round refuses to send while any invited MP has no address, because the 21 days start at the first send. `pnpm disclosure invite <round> --send --skip-missing` sends to the rest anyway; anyone added later gets less of the 21 days.
 - `--only <slug>` on `invite` or `remind` sends to one MP.
@@ -125,7 +125,7 @@ pnpm disclosure remind <round>
 - `db:stop` and `db:start` are needed once, to open Mailpit's SMTP port.
 - `prepare` prints the round id. Ministers are usually missing from it, because their Parliament figures are $0 and their DIA figures aren't asked about in v1.
 - Real rounds start with Jan–Mar 2027, the 55th Parliament's first full quarter. Until that release is published, `--test-round` lets you prepare an earlier quarter. A test round is marked `(test)` in `pnpm disclosure`, and `invite` and `remind` will only send it to Mailpit on the local database.
-- To send a test round again, run `pnpm disclosure reset-test <round>`, then `invite <round> --send`. It puts the round back to unsent and the old links stop working. Answers already given stay, since answers are never deleted. A clean slate needs `pnpm db:reset`, which reloads the local database from scratch, so you'd import and publish again. `reset-test` refuses real rounds and any database that isn't local.
+- To send a test round again, run `pnpm disclosure reset-test <round>`, then `invite <round> --send`. It puts the round back to unsent and the old links stop working. Answers already given stay. To start the form from empty, run `pnpm disclosure clear-test <round>`, which deletes the round's answers, declines and drafts. `reset-test` and `clear-test` refuse real rounds and any database that isn't local, and the database itself refuses to delete answers in a real round.
 - Add `--only <slug>` to `invite` or `remind` to send to one MP.
 - `prepare` uses the latest published release unless you give `--period`. If `pnpm releases` shows none published, publish one first.
 - Fill a few amounts into the reply file to see the "not described" figures change in `status`.
@@ -137,6 +137,7 @@ Everything goes to Mailpit, including the 6-digit sign-in codes. `.env.local` ne
 ```
 pnpm db:start
 pnpm disclosure reset-test <round>
+pnpm disclosure clear-test <round>
 pnpm disclosure invite <round> --send --only <slug>
 pnpm dev
 ```
