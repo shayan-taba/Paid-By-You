@@ -212,6 +212,10 @@ describe("HTML version", () => {
     expect(html).not.toMatch(/<img|<script|<link |@import|url\(|bgcolor|background:#5B3A84/i);
   });
 
+  it("opens with the site name as text, styled like the logo", () => {
+    expect(html).toContain('Paid By <span style="color:#5B3A84;">You</span>');
+  });
+
   it("shows the figures in a table and keeps the fill-in lines", () => {
     expect(html).toContain("Your figures");
     expect(html).toContain("$12,345");

@@ -4,11 +4,13 @@ import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
 import { DisclosurePanel } from "@/components/disclosure/DisclosurePanel";
 import { LinkButton } from "@/components/LinkButton";
+import { pageMeta } from "@/lib/seo/meta";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: "Terms for MPs' offices",
   description: "How answers are published, changed and kept, in plain words.",
-};
+  path: "/office/terms",
+});
 
 const SECTIONS: { id: string; heading: string; points: ReactNode[] }[] = [
   {

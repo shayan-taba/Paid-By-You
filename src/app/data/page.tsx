@@ -25,12 +25,16 @@ import {
 } from "@/lib/data/downloads-model";
 import { quarterKey } from "@/lib/data/public-model";
 import { formatPeriod } from "@/lib/format";
+import { JsonLd } from "@/components/JsonLd";
+import { dataset } from "@/lib/seo/structured-data";
+import { pageMeta } from "@/lib/seo/meta";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: "Download the data",
   description:
     "Every MP's expense figures and every office's published explanation, as CSV files, with the source of each row.",
-};
+  path: "/data",
+});
 
 const COLUMNS: Record<DatasetKey, CsvColumn<never>[]> = {
   expenses: EXPENSE_COLUMNS as CsvColumn<never>[],
@@ -188,6 +192,7 @@ const PARAMS: [string, string, string][] = [
 export default function DataPage() {
   return (
     <div className="flex flex-col gap-14">
+      <JsonLd data={dataset(Object.values(DATASETS))} />
       <header className="max-w-3xl">
         <Typography variant="h1" gutterBottom>
           Download the data

@@ -17,6 +17,7 @@ const INK = "#1F2328";
 const MUTED = "#4A525C";
 const RULE = "#D5D9DE";
 const LINK = "#1D4F73";
+const BRAND = "#5B3A84"; // the purple of the site logo
 const FONT = "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
 export function esc(s: string): string {
@@ -79,6 +80,13 @@ function indent(line: string): string {
 export const lines = (ls: string[], style = "") =>
   `<p style="margin:0 0 14px;${style}">${ls.map(linkify).join("<br>\n")}</p>`;
 
+/**
+ * The site's name at the top, styled like the logo ("You" in the logo purple). Text, not an
+ * image: no images is a rule of these emails, and many mail apps block them anyway.
+ */
+export const wordmark = () =>
+  `<p style="margin:0 0 20px;font-size:18px;font-weight:bold;letter-spacing:-0.01em;color:${INK};">Paid By <span style="color:${BRAND};">You</span></p>`;
+
 /** The whole email: a plain white page with a readable line length. */
 export function layout({ title, body }: { title: string; body: string }) {
   return `<!DOCTYPE html>
@@ -92,6 +100,7 @@ export function layout({ title, body }: { title: string; body: string }) {
 <body>
 <table role="presentation" align="center" width="640" cellpadding="0" cellspacing="0" border="0">
 <tr><td style="padding:16px;font-family:${FONT};font-size:15px;line-height:1.5;color:${INK};">
+${wordmark()}
 ${body}
 </td></tr>
 </table>

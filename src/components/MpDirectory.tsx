@@ -10,24 +10,40 @@ import TableRow from "@mui/material/TableRow";
 import { AppLink } from "@/components/AppLink";
 import { MpPhoto } from "@/components/MpPhoto";
 import { PartyTag } from "@/components/PartyTag";
+import { SortHeader } from "@/components/SortHeader";
 import { formatDate, ordinal } from "@/lib/format";
 import { partyName } from "@/lib/parties";
 import type { DirectoryEntry } from "@/lib/data/public-model";
+import { sortDirectory, type DirectorySort } from "@/lib/data/directory-sort";
 
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** Table of MPs with a filter box. Former MPs show when and why they left. */
-export function MpDirectory({ mps, former }: { mps: DirectoryEntry[]; former?: boolean }) {
+/**
+ * Table of MPs with a filter box and sortable columns, surname A to Z by default. The sort is
+ * in the address (?sort=&dir=), like "Who answered". Former MPs show when and why they left.
+ */
+export function MpDirectory({
+  mps,
+  former,
+  sort = { key: "mp", dir: "asc" },
+}: {
+  mps: DirectoryEntry[];
+  former?: boolean;
+  sort?: DirectorySort;
+}) {
   const [query, setQuery] = useState("");
+  const sorted = useMemo(() => sortDirectory(mps, sort, partyName), [mps, sort]);
   const shown = useMemo(() => {
     const q = fold(query.trim());
-    if (!q) return mps;
-    return mps.filter((m) =>
+    if (!q) return sorted;
+    return sorted.filter((m) =>
       fold(
         `${m.full_name} ${partyName(m.party)} ${m.party ?? ""} ${m.electorate ?? "list"}`,
       ).includes(q),
     );
-  }, [mps, query]);
+  }, [sorted, query]);
+
+  const h = { sort, base: former ? "/mps/former" : "/mps", defaultKey: "mp" as const };
 
   return (
     <div>
@@ -45,12 +61,26 @@ export function MpDirectory({ mps, former }: { mps: DirectoryEntry[]; former?: b
       <Table size="small" aria-label={former ? "Former MPs" : "Current MPs"}>
         <TableHead>
           <TableRow>
-            <TableCell>Name</TableCell>
-            <TableCell className="hidden sm:table-cell">Party</TableCell>
-            <TableCell className="hidden md:table-cell">
-              {former ? "Last Parliament" : "Electorate"}
-            </TableCell>
-            {former && <TableCell className="hidden md:table-cell">Left</TableCell>}
+            <SortHeader {...h} label="Name" column="mp" />
+            <SortHeader {...h} label="Party" column="party" className="hidden sm:table-cell" />
+            {former ? (
+              <SortHeader
+                {...h}
+                label="Last Parliament"
+                column="parliament"
+                className="hidden md:table-cell"
+              />
+            ) : (
+              <SortHeader
+                {...h}
+                label="Electorate"
+                column="electorate"
+                className="hidden md:table-cell"
+              />
+            )}
+            {former && (
+              <SortHeader {...h} label="Left" column="left" className="hidden md:table-cell" />
+            )}
           </TableRow>
         </TableHead>
         <TableBody>

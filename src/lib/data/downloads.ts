@@ -51,7 +51,11 @@ const BUILDERS: {
 const plain = (status: number, text: string) =>
   new Response(`${text}\n`, {
     status,
-    headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" },
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
+      "X-Robots-Tag": "noindex",
+    },
   });
 
 /** GET /data/<file>.csv?mp=…&quarter=…&from=…&to=…&source=… */
@@ -80,6 +84,8 @@ export async function serveDownload(request: Request, dataset: DatasetKey): Prom
       "Content-Type": "text/csv; charset=utf-8; header=present",
       "Content-Disposition": `attachment; filename="${fileName(DATASETS[dataset].name, filter)}"`,
       "X-Content-Type-Options": "nosniff",
+      // The whole files can be found in search; a filtered slice of one shouldn't be.
+      ...(url.search ? { "X-Robots-Tag": "noindex" } : {}),
     },
   });
 }

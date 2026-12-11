@@ -1,6 +1,7 @@
 import { DisclosureIcon } from "@/components/disclosure/DisclosureIcon";
 import { AppLink } from "@/components/AppLink";
 import { NavMenu } from "@/components/NavMenu";
+import { LogoIcon, LogoWordmark } from "@/components/Logo";
 
 const HOW_IT_WORKS = [
   ["/about", "Overview"],
@@ -17,9 +18,12 @@ export function SiteHeader() {
           href="/"
           underline="none"
           color="text.primary"
-          className="text-lg font-semibold tracking-tight"
+          className="inline-flex items-center gap-2 self-center text-lg font-semibold tracking-tight"
         >
-          Paid By You
+          <LogoIcon size={28} />
+          <span>
+            <LogoWordmark />
+          </span>
         </AppLink>
         <nav aria-label="Main">
           <ul className="flex flex-wrap gap-x-6 gap-y-1 text-[0.9375rem]">

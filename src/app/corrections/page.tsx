@@ -8,12 +8,14 @@ import { DisclosureIcon } from "@/components/disclosure/DisclosureIcon";
 import { getCorrections } from "@/lib/data/corrections";
 import { KIND_LABELS, type CorrectionKind } from "@/lib/data/corrections-model";
 import { formatNzDate } from "@/lib/format";
+import { pageMeta } from "@/lib/seo/meta";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: "Corrections",
   description:
     "Every change to published figures or answers on Paid By You, dated, with the reason.",
-};
+  path: "/corrections",
+});
 
 /** Answers use the disclosure's look; figures and the site's own fixes are neutral. */
 const KIND_CLASSES: Record<CorrectionKind, string> = {

@@ -11,6 +11,7 @@ import { ComparePicker, type PickerOption } from "@/components/compare/ComparePi
 import { getCompareData } from "@/lib/data/compare";
 import {
   buildColumns,
+  compareHref,
   COMPARED_GROUPS,
   groupName,
   groupsFor,
@@ -27,12 +28,36 @@ import { getDirectory } from "@/lib/data/public-data";
 import { sortName } from "@/lib/data/public-model";
 import { partyName } from "@/lib/parties";
 import { ordinal } from "@/lib/format";
+import { pageMeta } from "@/lib/seo/meta";
 
-export const metadata: Metadata = {
-  title: "Compare",
-  description:
-    "An MP's expenses beside the median for MPs like them, with their office's own explanation beside each figure.",
-};
+const COMPARE_DESCRIPTION =
+  "An MP's expenses beside the median for MPs like them, with their office's own explanation beside each figure.";
+
+/**
+ * The empty page is indexed. A chosen set of MPs can still be shared, with their names in
+ * the title, but isn't indexed: there are too many combinations and they repeat the MP pages.
+ */
+export async function generateMetadata(props: PageProps<"/compare">): Promise<Metadata> {
+  const params = await props.searchParams;
+  if (!Object.keys(params).length) {
+    return pageMeta({ title: "Compare", description: COMPARE_DESCRIPTION, path: "/compare" });
+  }
+  const { slugs, quarter } = parseCompare(params);
+  const names = slugs.length
+    ? (await getDirectory()).filter((m) => slugs.includes(m.slug)).map((m) => m.full_name)
+    : [];
+  return pageMeta({
+    title: names.length ? `Compare ${listNames(names)}` : "Compare",
+    description: COMPARE_DESCRIPTION,
+    path: "/compare",
+    noindex: true,
+    shareUrl: compareHref(slugs, quarter),
+  });
+}
+
+function listNames(names: string[]): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
 
 const SOURCES: { source: ExpenseSource; heading: string; intro: string }[] = [
   {

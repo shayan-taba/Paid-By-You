@@ -12,12 +12,14 @@ import { StatusBadge } from "@/components/disclosure/StatusBadge";
 import { VOICE_SHADES, type DisclosureState, type Glyph } from "@/components/disclosure/identity";
 import { formatDollars } from "@/lib/format";
 import { sourceCodeUrl } from "@/lib/source-url";
+import { pageMeta } from "@/lib/seo/meta";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: "How it works",
   description:
     "How Paid By You asks MPs to explain their own expense figures, how answers are published, and who runs the site.",
-};
+  path: "/about",
+});
 
 const SECTIONS = [
   ["quarter", "A quarter, step by step"],

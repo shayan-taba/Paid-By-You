@@ -24,10 +24,22 @@ import { allNil, latestQuarter } from "@/lib/data/public-model";
 import { getMpInvitations } from "@/lib/data/disclosure";
 import { getProfile } from "@/lib/data/public-data";
 import { formatDate, ordinal } from "@/lib/format";
+import { JsonLd } from "@/components/JsonLd";
+import { mpDescription } from "@/lib/seo/descriptions";
+import { pageMeta } from "@/lib/seo/meta";
+import { breadcrumbs } from "@/lib/seo/structured-data";
 
 export async function generateMetadata({ params }: PageProps<"/mps/[slug]">): Promise<Metadata> {
-  const profile = await getProfile((await params).slug);
-  return { title: profile?.mp.full_name ?? "MP not found" };
+  const { slug } = await params;
+  const profile = await getProfile(slug);
+  // Here as well as in the page, so the head carries the not-found title and noindex.
+  if (!profile) notFound();
+  return pageMeta({
+    title: profile.mp.full_name,
+    description: mpDescription(profile.mp, profile.current),
+    path: `/mps/${slug}`,
+    image: `/mps/${slug}/opengraph-image`,
+  });
 }
 
 async function Profile({ slug }: { slug: string }) {
@@ -54,6 +66,13 @@ async function Profile({ slug }: { slug: string }) {
 
   return (
     <article>
+      <JsonLd
+        data={breadcrumbs([
+          { name: "Home", path: "/" },
+          current ? { name: "MPs", path: "/mps" } : { name: "Former MPs", path: "/mps/former" },
+          { name: mp.full_name, path: `/mps/${mp.slug}` },
+        ])}
+      />
       {/* The overview sits on a grey band that runs the full width of the window, so the page
           reads as a header (who they are, how they've answered) and then the detail. */}
       <div className="-mt-8 mb-10 bg-[#F4F5F7] pt-6 pb-8 shadow-[0_0_0_100vmax_#F4F5F7] [clip-path:inset(0_-100vmax)]">

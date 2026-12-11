@@ -18,6 +18,10 @@ import { SOURCE } from "@/components/SourceSpending";
 import { invitationFor, notes, quarterByKey, type QuarterFigures } from "@/lib/data/public-model";
 import { getProfile } from "@/lib/data/public-data";
 import { formatDollars, formatNzDate, formatPeriod } from "@/lib/format";
+import { JsonLd } from "@/components/JsonLd";
+import { quarterDescription } from "@/lib/seo/descriptions";
+import { pageMeta } from "@/lib/seo/meta";
+import { breadcrumbs } from "@/lib/seo/structured-data";
 
 const GROUPS = [
   ["accommodation_wellington", "Wellington accommodation"],
@@ -32,11 +36,15 @@ export async function generateMetadata({
   const { slug, quarter } = await params;
   const profile = await getProfile(slug);
   const q = profile ? quarterByKey(profile.spending, quarter)[0] : undefined;
-  return {
-    title: q
-      ? `${profile!.mp.full_name}, ${formatPeriod(q.periodStart, q.periodEnd)}`
-      : "Quarter not found",
-  };
+  // Here as well as in the page, so the head carries the not-found title and noindex.
+  if (!profile || !q) notFound();
+  const period = formatPeriod(q.periodStart, q.periodEnd);
+  return pageMeta({
+    title: `${profile.mp.full_name}, ${period}`,
+    description: quarterDescription(profile.mp, period),
+    path: `/mps/${slug}/${quarter}`,
+    image: `/mps/${slug}/opengraph-image`,
+  });
 }
 
 async function Quarter({ slug, quarter }: { slug: string; quarter: string }) {
@@ -50,6 +58,19 @@ async function Quarter({ slug, quarter }: { slug: string; quarter: string }) {
 
   return (
     <article>
+      <JsonLd
+        data={breadcrumbs([
+          { name: "Home", path: "/" },
+          profile.current
+            ? { name: "MPs", path: "/mps" }
+            : { name: "Former MPs", path: "/mps/former" },
+          { name: mp.full_name, path: `/mps/${slug}` },
+          {
+            name: formatPeriod(first.periodStart, first.periodEnd),
+            path: `/mps/${slug}/${quarter}`,
+          },
+        ])}
+      />
       <p className="mb-4 text-sm">
         <AppLink href={`/mps/${slug}`}>{mp.full_name}</AppLink>
       </p>
