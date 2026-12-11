@@ -27,7 +27,7 @@ Next.js 16.5 · React 19.3 · TypeScript 7 (6 kept for tooling) · MUI v9 + Tail
 
 ## Data
 
-Expense figures come from the Parliamentary Service's quarterly members' expense disclosures. MP details and terms come from its Members of Parliament dataset on data.govt.nz (CC BY 4.0). Each figure on the site links to its source release.
+Expense figures come from the Parliamentary Service's quarterly members' expense disclosures. MP details and terms come from its Members of Parliament dataset on data.govt.nz (CC BY 4.0). Each figure on the site links to its source release. Everything can be downloaded as CSV from `/data` (ADR-018).
 
 ## Security
 

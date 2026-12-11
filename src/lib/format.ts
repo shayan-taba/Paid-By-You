@@ -58,3 +58,15 @@ export function formatNzDate(timestamp: string): string {
   );
   return `${parts.day} ${parts.month} ${parts.year}`;
 }
+
+const nzIso = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Pacific/Auckland",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** A timestamp as its New Zealand date in ISO form, for data files: "2027-05-03". */
+export function nzIsoDate(timestamp: string): string {
+  return nzIso.format(new Date(timestamp));
+}

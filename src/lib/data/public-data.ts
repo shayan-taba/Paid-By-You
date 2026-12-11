@@ -3,6 +3,7 @@
  * times a quarter, and MP records change weekly at most.
  */
 import { dbError } from "@/lib/data/db-error";
+import { all } from "@/lib/data/paged";
 import { cacheLife, cacheTag } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
 import {
@@ -13,26 +14,18 @@ import {
   type LineRow,
   type MpRow,
   type ReleaseRow,
+  type QuarterFigures,
   type TermRow,
 } from "@/lib/data/public-model";
 
 const MP_COLUMNS = "id, slug, full_name, party, electorate, profile_url, photo_url";
+const LINE_COLUMNS =
+  "id, release_id, column_id, amount_cents, footnotes, reported_name, reported_party";
+const COLUMN_COLUMNS = "id, source, key, comparison_group, name, in_total";
+const RELEASE_COLUMNS =
+  "id, source, period_start, period_end, version, title, footnotes, xlsx_url, pdf_url, published_at";
 const TERM_COLUMNS =
   "mp_id, parliament_no, party, electorate, started_on, ended_on, effective_end, reason_for_leaving, status";
-
-/** Supabase returns at most 1,000 rows per request; read every page. */
-async function all<T>(
-  query: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>,
-): Promise<T[]> {
-  const rows: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await query(from, from + 999);
-    if (error) throw dbError(error);
-    const page = (data ?? []) as T[];
-    rows.push(...page);
-    if (page.length < 1000) return rows;
-  }
-}
 
 export async function getDirectory() {
   "use cache";
@@ -79,12 +72,7 @@ export async function getProfile(slug: string) {
     // The earliest Parliament imported, so the page can say where the records start.
     db.from("mp_terms").select("parliament_no").order("parliament_no").limit(1),
     all<LineRow>((a, b) =>
-      db
-        .from("expense_lines")
-        .select("id, release_id, column_id, amount_cents, footnotes, reported_name")
-        .eq("mp_id", mp.id)
-        .order("id")
-        .range(a, b),
+      db.from("expense_lines").select(LINE_COLUMNS).eq("mp_id", mp.id).order("id").range(a, b),
     ),
     all<LineParliamentRow>((a, b) =>
       db
@@ -95,25 +83,14 @@ export async function getProfile(slug: string) {
         .range(a, b),
     ),
     all<ColumnRow>((a, b) =>
-      db
-        .from("expense_columns")
-        .select("id, source, key, comparison_group, name, in_total")
-        .order("id")
-        .range(a, b),
+      db.from("expense_columns").select(COLUMN_COLUMNS).order("id").range(a, b),
     ),
   ]);
   const releaseIds = [...new Set(lines.map((l) => l.release_id))];
   // Row level security only returns published releases.
   const releases = releaseIds.length
     ? await all<ReleaseRow>((a, b) =>
-        db
-          .from("releases")
-          .select(
-            "id, source, period_start, period_end, version, title, footnotes, xlsx_url, pdf_url, published_at",
-          )
-          .in("id", releaseIds)
-          .order("id")
-          .range(a, b),
+        db.from("releases").select(RELEASE_COLUMNS).in("id", releaseIds).order("id").range(a, b),
       )
     : [];
 
@@ -145,4 +122,44 @@ export async function getFirstParliament() {
     .limit(1);
   if (error) throw dbError(error);
   return (data?.[0]?.parliament_no as number | undefined) ?? null;
+}
+
+export type MpSpending = { mp: MpRow; spending: QuarterFigures[] };
+
+/**
+ * Every MP's published figures, for the data downloads (charter J1). Built per MP by the same
+ * buildSpending as the MP's own page, so a download always matches what the page shows.
+ */
+export async function getAllSpending(): Promise<MpSpending[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("mps", "expenses");
+  const db = createPublicClient();
+  const [mps, releases, columns, lines, lineParliaments] = await Promise.all([
+    all<MpRow>((a, b) => db.from("mps_public").select(MP_COLUMNS).order("id").range(a, b)),
+    // Row level security only returns published releases.
+    all<ReleaseRow>((a, b) => db.from("releases").select(RELEASE_COLUMNS).order("id").range(a, b)),
+    all<ColumnRow>((a, b) =>
+      db.from("expense_columns").select(COLUMN_COLUMNS).order("id").range(a, b),
+    ),
+    all<LineRow & { mp_id: string }>((a, b) =>
+      db.from("expense_lines").select(`${LINE_COLUMNS}, mp_id`).order("id").range(a, b),
+    ),
+    all<LineParliamentRow & { mp_id: string }>((a, b) =>
+      db
+        .from("expense_line_parliaments")
+        .select("expense_line_id, mp_id, parliaments, spans_election")
+        .order("expense_line_id")
+        .range(a, b),
+    ),
+  ]);
+  const linesByMp = Map.groupBy(lines, (l) => l.mp_id);
+  const parlByMp = Map.groupBy(lineParliaments, (p) => p.mp_id);
+  return mps
+    .filter((mp) => linesByMp.has(mp.id))
+    .map((mp) => ({
+      mp,
+      spending: buildSpending(releases, columns, linesByMp.get(mp.id)!, parlByMp.get(mp.id) ?? []),
+    }))
+    .filter((m) => m.spending.length > 0);
 }

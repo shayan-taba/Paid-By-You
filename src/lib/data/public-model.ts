@@ -2,7 +2,10 @@
  * Shapes the public pages use, built from database rows by pure functions so they can be
  * tested without a database. Fetching lives in public-data.ts.
  */
+import type { DisclosureState } from "@/components/disclosure/identity";
+import type { InvitationView } from "@/lib/data/disclosure";
 import type { ExpenseGroup, ExpenseSource } from "@/lib/data/expense-columns";
+import { ordinal } from "@/lib/format";
 
 export type MpRow = {
   id: string;
@@ -105,6 +108,8 @@ export type LineRow = {
   amount_cents: number;
   footnotes: string[];
   reported_name: string;
+  /** Party as printed in the release. Only the downloads read it. */
+  reported_party?: string;
 };
 
 export type LineParliamentRow = {
@@ -119,8 +124,12 @@ export type QuarterFigures = {
   periodStart: string;
   periodEnd: string;
   version: number;
+  /** When this version was published on the site. */
+  publishedAt: string;
   xlsxUrl: string | null;
   pdfUrl: string | null;
+  /** Party as printed in the release, when it was read. */
+  reportedParty: string | null;
   /** Sums by comparison group. "total" is the file's own total column. */
   groups: Partial<Record<ExpenseGroup, number>>;
   /** Every column as published, in the file's order. */
@@ -177,8 +186,10 @@ export function buildSpending(
         periodStart: r.period_start,
         periodEnd: r.period_end,
         version: r.version,
+        publishedAt: r.published_at!,
         xlsxUrl: r.xlsx_url,
         pdfUrl: r.pdf_url,
+        reportedParty: line.reported_party ?? null,
         groups: {},
         columns: [],
         footnotes: [],
@@ -211,6 +222,45 @@ export function coveredByDia(q: QuarterFigures, all: QuarterFigures[]): boolean 
       o.periodEnd >= q.periodStart &&
       Object.values(o.groups).some((v) => (v ?? 0) !== 0),
   );
+}
+
+/** The notes shown beside a quarter's figures, in the order the site shows them. */
+export function notes(q: QuarterFigures, all: QuarterFigures[]): string[] {
+  const out: string[] = [];
+  if (q.spansElection) {
+    out.push(
+      `Covers time in the ${q.parliaments.map(ordinal).join(" and ")} Parliaments; the figure can't be split.`,
+    );
+  }
+  if (q.afterLeaving) out.push("Processed after the MP left Parliament.");
+  if (hasNegative(q)) out.push(NEGATIVE_FIGURE_NOTE);
+  if (coveredByDia(q, all)) out.push("Nil here: costs were met by DIA while a minister.");
+  for (const f of q.footnotes) out.push(f.text ? `Note ${f.mark}: ${f.text}` : `Note ${f.mark}.`);
+  return out;
+}
+
+/** The invitation that asked about this quarter's figures, if any. */
+export function invitationFor(q: QuarterFigures, invitations: InvitationView[]) {
+  return invitations.find(
+    (i) =>
+      i.round.source === q.source &&
+      i.round.periodStart === q.periodStart &&
+      i.round.periodEnd === q.periodEnd,
+  );
+}
+
+/**
+ * Where a quarter's figures stand on explanations, as the badge in the MP's table shows it.
+ * Null when there's nothing to explain: a nil quarter that nobody was asked about.
+ */
+export function explanationState(
+  q: QuarterFigures,
+  invitations: InvitationView[],
+): DisclosureState | null {
+  if (q.source === "executive") return "not_asked";
+  const inv = invitationFor(q, invitations);
+  if (inv) return inv.status;
+  return (q.groups.total ?? 0) > 0 ? "not_asked" : null;
 }
 
 /** First quarter MPs are asked about: the 55th Parliament's first full quarter (ADR-004). */

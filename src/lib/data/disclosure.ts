@@ -8,6 +8,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { connection } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ExpenseGroup, ExpenseSource } from "@/lib/data/expense-columns";
+import { all, allIn } from "@/lib/data/paged";
 import { createPublicClient } from "@/lib/supabase/public";
 import {
   ASKED_GROUPS,
@@ -82,16 +83,24 @@ function check<T>(r: { data: T | null; error: unknown }): T {
 async function loadBlocks(db: Db, invitationIds: string[]) {
   if (!invitationIds.length) return new Map<string, Block[]>();
   const [rows, partRows] = await Promise.all([
-    db
-      .from("disclosure_blocks")
-      .select("invitation_id, comparison_group, official_cents, outlier, outlier_rule")
-      .in("invitation_id", invitationIds)
-      .then(check),
-    db
-      .from("disclosure_block_parts")
-      .select("invitation_id, comparison_group, part, official_cents, vip_cents")
-      .in("invitation_id", invitationIds)
-      .then(check),
+    allIn<unknown>(invitationIds, (ids, a, b) =>
+      db
+        .from("disclosure_blocks")
+        .select("invitation_id, comparison_group, official_cents, outlier, outlier_rule")
+        .in("invitation_id", ids)
+        .order("id")
+        .range(a, b),
+    ),
+    allIn<unknown>(invitationIds, (ids, a, b) =>
+      db
+        .from("disclosure_block_parts")
+        .select("invitation_id, comparison_group, part, official_cents, vip_cents")
+        .in("invitation_id", ids)
+        .order("invitation_id")
+        .order("comparison_group")
+        .order("part")
+        .range(a, b),
+    ),
   ]);
   const parts = partRows as {
     invitation_id: string;
@@ -138,15 +147,18 @@ async function loadBlocks(db: Db, invitationIds: string[]) {
 async function loadVersions(db: Db, invitationIds: string[]) {
   const out = new Map<string, AnswerVersion[]>();
   if (!invitationIds.length) return out;
-  const answers = check(
-    await db
-      .from("answers")
-      .select(
-        "id, invitation_id, version, kind, channel, note, family_trips, submitted_at, after_deadline",
-      )
-      .in("invitation_id", invitationIds)
-      .order("version", { ascending: false }),
-  ) as {
+  const answers = (
+    await allIn<unknown>(invitationIds, (ids, a, b) =>
+      db
+        .from("answers")
+        .select(
+          "id, invitation_id, version, kind, channel, note, family_trips, submitted_at, after_deadline",
+        )
+        .in("invitation_id", ids)
+        .order("id")
+        .range(a, b),
+    )
+  ).sort((x, y) => (y as { version: number }).version - (x as { version: number }).version) as {
     id: number;
     invitation_id: string;
     version: number;
@@ -160,38 +172,58 @@ async function loadVersions(db: Db, invitationIds: string[]) {
   if (!answers.length) return out;
   const ids = answers.map((a) => a.id);
   const [entries, notes, withdrawals, refunds] = await Promise.all([
-    db
-      .from("answer_entries")
-      .select(
-        "answer_id, comparison_group, position, amount_cents, refund, purpose, trips, nights, regions, detail, arrangement, part",
-      )
-      .in("answer_id", ids)
-      .order("position"),
-    db
-      .from("answer_block_notes")
-      .select(
-        "answer_id, comparison_group, outlier_reason, outlier_detail, arrangement, arrangement_detail",
-      )
-      .in("answer_id", ids),
-    db.from("answer_withdrawals").select("answer_id, withdrawn_at, reason").in("answer_id", ids),
-    db
-      .from("answer_refund_notes")
-      .select("answer_id, comparison_group, part, note")
-      .in("answer_id", ids)
-      .order("id"),
+    allIn<unknown>(ids, (chunk, a, b) =>
+      db
+        .from("answer_entries")
+        .select(
+          "answer_id, comparison_group, position, amount_cents, refund, purpose, trips, nights, regions, detail, arrangement, part",
+        )
+        .in("answer_id", chunk)
+        .order("answer_id")
+        .order("comparison_group")
+        .order("position")
+        .range(a, b),
+    ),
+    allIn<unknown>(ids, (chunk, a, b) =>
+      db
+        .from("answer_block_notes")
+        .select(
+          "answer_id, comparison_group, outlier_reason, outlier_detail, arrangement, arrangement_detail",
+        )
+        .in("answer_id", chunk)
+        .order("answer_id")
+        .order("comparison_group")
+        .range(a, b),
+    ),
+    allIn<unknown>(ids, (chunk, a, b) =>
+      db
+        .from("answer_withdrawals")
+        .select("answer_id, withdrawn_at, reason")
+        .in("answer_id", chunk)
+        .order("answer_id")
+        .range(a, b),
+    ),
+    allIn<unknown>(ids, (chunk, a, b) =>
+      db
+        .from("answer_refund_notes")
+        .select("answer_id, comparison_group, part, note")
+        .in("answer_id", chunk)
+        .order("id")
+        .range(a, b),
+    ),
   ]);
-  const refundRows = check(refunds) as {
+  const refundRows = refunds as {
     answer_id: number;
     comparison_group: string;
     part: TravelPart | null;
     note: string;
   }[];
-  const entryRows = check(entries) as ({ answer_id: number; comparison_group: string } & Entry)[];
-  const noteRows = check(notes) as ({ answer_id: number; comparison_group: string } & Omit<
+  const entryRows = entries as ({ answer_id: number; comparison_group: string } & Entry)[];
+  const noteRows = notes as ({ answer_id: number; comparison_group: string } & Omit<
     BlockAnswer,
     "entries"
   >)[];
-  const wRows = check(withdrawals) as { answer_id: number; withdrawn_at: string; reason: string }[];
+  const wRows = withdrawals as { answer_id: number; withdrawn_at: string; reason: string }[];
 
   for (const a of answers) {
     const blocks: Answer["blocks"] = {};
@@ -262,11 +294,15 @@ type StatusRow = {
 async function loadAdjustments(db: Db, invitationIds: string[]) {
   const out = new Map<string, Adjustment[]>();
   if (!invitationIds.length) return out;
-  const rows = (await db
-    .from("invitation_adjustments")
-    .select("invitation_id, comparison_group, official_cents")
-    .in("invitation_id", invitationIds)
-    .then(check)) as {
+  const rows = (await allIn<unknown>(invitationIds, (ids, a, b) =>
+    db
+      .from("invitation_adjustments")
+      .select("invitation_id, comparison_group, official_cents")
+      .in("invitation_id", ids)
+      .order("invitation_id")
+      .order("comparison_group")
+      .range(a, b),
+  )) as {
     invitation_id: string;
     comparison_group: ExpenseGroup;
     official_cents: number;
@@ -321,6 +357,18 @@ export async function getMpInvitations(mpId: string): Promise<InvitationView[]> 
   const rows = check(
     await db.from("invitation_status").select(STATUS_COLUMNS).eq("mp_id", mpId),
   ) as StatusRow[];
+  return buildViews(db, rows);
+}
+
+/** Every invitation that has been sent, with its answers, for the data downloads. Public. */
+export async function getAllInvitations(): Promise<InvitationView[]> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("answers");
+  const db = createPublicClient();
+  const rows = await all<StatusRow>((a, b) =>
+    db.from("invitation_status").select(STATUS_COLUMNS).order("invitation_id").range(a, b),
+  );
   return buildViews(db, rows);
 }
 
