@@ -44,7 +44,7 @@ import { parseArgs } from "node:util";
 import type { ExpenseGroup, ExpenseSource } from "../../src/lib/data/expense-columns";
 import { formatDollars, formatPeriod } from "../../src/lib/format";
 import { FIRST_ROUND } from "../../src/lib/data/public-model";
-import { createScriptClient, describeError } from "../lib/db";
+import { createScriptClient, runScript } from "../lib/db";
 import { dailyCap, providerName, sendMail, startOfNzDay } from "../../src/lib/mailer";
 import { decodeCsv, planEmails, readContacts, type Identity, type Mp } from "./email-import";
 import { invitationEmail, reminderEmail, type Block, type Sender } from "./emails";
@@ -1284,7 +1284,4 @@ async function main() {
   await run();
 }
 
-main().catch((err) => {
-  console.error(describeError(err));
-  process.exit(1);
-});
+runScript(main);

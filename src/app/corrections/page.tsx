@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import type { Metadata } from "next";
-import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
 import { DisclosureIcon } from "@/components/disclosure/DisclosureIcon";
@@ -77,7 +76,7 @@ async function CorrectionsPageContent() {
                   {c.links.map((l, j) => (
                     <span key={l.href}>
                       {j > 0 && " · "}
-                      <Link href={l.href}>{l.label}</Link>
+                      <AppLink href={l.href}>{l.label}</AppLink>
                     </span>
                   ))}
                 </p>

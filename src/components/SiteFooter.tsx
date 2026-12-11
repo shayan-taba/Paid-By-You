@@ -1,4 +1,4 @@
-import Link from "@mui/material/Link";
+import { ExternalLink } from "@/components/ExternalLink";
 import { AppLink } from "@/components/AppLink";
 import { sourceCodeUrl } from "@/lib/source-url";
 
@@ -9,13 +9,13 @@ export function SiteFooter() {
       <div className="mx-auto max-w-5xl space-y-2 px-4 py-8 text-sm text-[#4A525C]">
         <p>
           Expense figures are from the Parliamentary Service&apos;s quarterly{" "}
-          <Link href="https://www.parliament.nz/en/mps-and-electorates/mps-expenses/">
+          <ExternalLink href="https://www.parliament.nz/en/mps-and-electorates/mps-expenses/">
             members&apos; expenses disclosures
-          </Link>{" "}
+          </ExternalLink>{" "}
           and the Department of Internal Affairs&apos;{" "}
-          <Link href="https://www.dia.govt.nz/Ministers-expense-releases">
+          <ExternalLink href="https://www.dia.govt.nz/Ministers-expense-releases">
             ministerial expenses releases
-          </Link>
+          </ExternalLink>
           , shown as published. Member records use the Parliamentary Service Member Terms data,
           licensed CC BY 4.0.
         </p>
@@ -29,7 +29,7 @@ export function SiteFooter() {
           {source && (
             <>
               {" "}
-              · <Link href={source}>Source code</Link>
+              · <ExternalLink href={source}>Source code</ExternalLink>
             </>
           )}
         </p>

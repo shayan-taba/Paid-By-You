@@ -20,7 +20,7 @@
  */
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { createScriptClient, describeError } from "../lib/db";
+import { createScriptClient, runScript } from "../lib/db";
 import { nameForms, slugify } from "../../src/lib/data/names";
 import {
   markApplied,
@@ -367,7 +367,4 @@ async function main() {
   );
 }
 
-main().catch((err) => {
-  console.error(describeError(err));
-  process.exit(1);
-});
+runScript(main);

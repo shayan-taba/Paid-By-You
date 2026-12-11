@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import Link from "@mui/material/Link";
+import { ExternalLink } from "@/components/ExternalLink";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
 import { DownloadLinks } from "@/components/DownloadLinks";
@@ -186,9 +186,9 @@ function SourceQuarter({
         ))}
       </dl>
       <p className="text-[0.9375rem]">
-        {q.xlsxUrl && <Link href={q.xlsxUrl}>Source spreadsheet</Link>}
+        {q.xlsxUrl && <ExternalLink href={q.xlsxUrl}>Source spreadsheet</ExternalLink>}
         {q.xlsxUrl && q.pdfUrl && " · "}
-        {q.pdfUrl && <Link href={q.pdfUrl}>PDF</Link>}
+        {q.pdfUrl && <ExternalLink href={q.pdfUrl}>PDF</ExternalLink>}
       </p>
     </section>
   );

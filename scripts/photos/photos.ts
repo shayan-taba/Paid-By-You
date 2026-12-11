@@ -14,7 +14,7 @@
  * Photo URLs are recorded by `pnpm mps:import-current` for MPs on the current MPs page.
  */
 import { parseArgs } from "node:util";
-import { createScriptClient, describeError } from "../lib/db";
+import { createScriptClient, runScript } from "../lib/db";
 
 const { values: opts, positionals } = parseArgs({
   allowPositionals: true,
@@ -96,7 +96,4 @@ async function main() {
   throw new Error(`Unknown command ${command}. See the top of scripts/photos/photos.ts.`);
 }
 
-main().catch((err) => {
-  console.error(describeError(err));
-  process.exit(1);
-});
+runScript(main);

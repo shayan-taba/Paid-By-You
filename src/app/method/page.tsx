@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "@mui/material/Link";
+import { ExternalLink } from "@/components/ExternalLink";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
 import { DisclosurePanel } from "@/components/disclosure/DisclosurePanel";
@@ -103,7 +103,7 @@ export default function MethodPage() {
           {SOURCES.map((s) => (
             <li key={s.name} className="flex flex-col rounded border border-[#D5D9DE] p-4">
               <p className="mt-0 mb-1 font-semibold">
-                <Link href={s.href}>{s.name}</Link>
+                <ExternalLink href={s.href}>{s.name}</ExternalLink>
               </p>
               <p className="mt-0 mb-2 text-[0.875rem] text-[#4A525C]">{s.by}</p>
               <p className="m-0 text-[0.9375rem]">{s.what}</p>
