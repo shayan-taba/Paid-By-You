@@ -7,13 +7,39 @@ import { ThemeProvider } from "@mui/material/styles";
 import { theme } from "@/theme";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { indexable, siteUrl, SITE_NAME, SITE_TAGLINE } from "@/lib/site";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Paid By You", template: "%s · Paid By You" },
-  description: "What New Zealand MPs spend, and what they say about it.",
+  metadataBase: new URL(siteUrl()),
+  title: { default: SITE_NAME, template: `%s · ${SITE_NAME}` },
+  description: SITE_TAGLINE,
+  applicationName: SITE_NAME,
+  // Until launch (and on every preview), nothing is indexed: see src/lib/site.ts.
+  robots: indexable() ? { index: true, follow: true } : { index: false, follow: false },
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    locale: "en_NZ",
+    title: SITE_NAME,
+    description: SITE_TAGLINE,
+  },
+  twitter: { card: "summary_large_image", title: SITE_NAME, description: SITE_TAGLINE },
+  formatDetection: { telephone: false, email: false, address: false },
+  ...(process.env.GOOGLE_SITE_VERIFICATION || process.env.BING_SITE_VERIFICATION
+    ? {
+        verification: {
+          ...(process.env.GOOGLE_SITE_VERIFICATION
+            ? { google: process.env.GOOGLE_SITE_VERIFICATION }
+            : {}),
+          ...(process.env.BING_SITE_VERIFICATION
+            ? { other: { "msvalidate.01": process.env.BING_SITE_VERIFICATION } }
+            : {}),
+        },
+      }
+    : {}),
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -12,6 +12,10 @@ import { FIRST_ROUND, FIRST_ROUND_END, quarterKey } from "@/lib/data/public-mode
 import { getRecentAnswers, getRoundResponses, getSentRounds } from "@/lib/data/responses";
 import { countStatuses } from "@/lib/data/responses-model";
 import { formatNzDate, formatPeriod } from "@/lib/format";
+import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
+import { pageMeta } from "@/lib/seo/meta";
+import { organization, website } from "@/lib/seo/structured-data";
 
 const STEPS = [
   {
@@ -152,11 +156,22 @@ async function HomeContent() {
   );
 }
 
+export const metadata: Metadata = pageMeta({
+  title: "Paid By You: what New Zealand MPs spend, and what they say about it",
+  absoluteTitle: true,
+  description:
+    "Every New Zealand MP's travel and accommodation expenses as officially published, with each office's own explanation of its figures.",
+  path: "/",
+});
+
 // Reads the database at request time, not at build, so the build needs no database.
 export default function Home() {
   return (
-    <Suspense fallback={<p>Loading…</p>}>
-      <HomeContent />
-    </Suspense>
+    <>
+      <JsonLd data={[website(), organization()]} />
+      <Suspense fallback={<p>Loading…</p>}>
+        <HomeContent />
+      </Suspense>
+    </>
   );
 }

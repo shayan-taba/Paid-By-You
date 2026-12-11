@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import Autocomplete from "@mui/material/Autocomplete";
-import MenuItem from "@mui/material/MenuItem";
+import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
 import { compareHref, MAX_MPS } from "@/lib/data/compare-model";
+import { useHydrated } from "@/lib/use-hydrated";
 
 export type PickerOption = {
   slug: string;
@@ -33,6 +34,7 @@ export function ComparePicker({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const hydrated = useHydrated();
   const bySlug = new Map(options.map((o) => [o.slug, o]));
   const value = chosen.map((s) => bySlug.get(s)).filter((o): o is PickerOption => !!o);
   const go = (slugs: string[], q: string | null) =>
@@ -81,20 +83,34 @@ export function ComparePicker({
         )}
       />
       {quarters.length > 0 && (
-        <TextField
-          select
-          label="Quarter"
-          value={quarter ?? quarters[0]!.key}
-          onChange={(e) => go(chosen, e.target.value === quarters[0]!.key ? null : e.target.value)}
-          className="sm:w-56"
-        >
-          {quarters.map((q, i) => (
-            <MenuItem key={q.key} value={q.key}>
-              {q.label}
-              {i === 0 ? " (latest)" : ""}
-            </MenuItem>
+        // A plain GET form, so the quarter can be changed before the page's scripts run.
+        <form action="/compare" method="get" className="flex items-center gap-2">
+          {chosen.map((slug) => (
+            <input key={slug} type="hidden" name="mp" value={slug} />
           ))}
-        </TextField>
+          <TextField
+            select
+            name="quarter"
+            label="Quarter"
+            value={quarter ?? quarters[0]!.key}
+            onChange={(e) =>
+              go(chosen, e.target.value === quarters[0]!.key ? null : e.target.value)
+            }
+            className="w-full sm:w-56"
+            slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
+          >
+            {quarters.map((q, i) => (
+              <option key={q.key} value={q.key}>
+                {i === 0 ? `${q.label} (latest)` : q.label}
+              </option>
+            ))}
+          </TextField>
+          {!hydrated && (
+            <Button type="submit" variant="outlined">
+              Show
+            </Button>
+          )}
+        </form>
       )}
     </div>
   );

@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { PRIVATE_ROBOTS } from "@/lib/seo/meta";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import Container from "@mui/material/Container";
@@ -8,7 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ContinueAs, type SignedInAccount } from "./ContinueAs";
 import { SignInForm } from "./SignInForm";
 
-export const metadata = { title: "Sign in: MP offices" };
+export const metadata: Metadata = { title: "Sign in: MP offices", robots: PRIVATE_ROBOTS };
 
 /** Who is signed in already, if anyone: their name and the offices they answer for. */
 async function signedInAccount(): Promise<SignedInAccount | null> {

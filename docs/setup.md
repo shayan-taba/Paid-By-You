@@ -41,6 +41,13 @@ Self sign-up is off (ADR-003), so create an office user by hand:
    ```
 3. Go to http://localhost:3000/office/sign-in, enter the email, and copy the 6-digit code from Mailpit.
 
+If buttons, dropdowns and text boxes stop responding in `pnpm dev` (labels stay over what you
+type, picking a quarter does nothing), the page's scripts are being blocked: `next dev` only
+serves them to addresses it trusts. `localhost` and `127.0.0.1` are allowed in
+`next.config.ts` (`allowedDevOrigins`); to test from another device on your network, add its
+address there and restart `pnpm dev`. The terminal shows "Blocked cross-origin request" when
+this happens.
+
 ## Checks
 
 ```bash
@@ -349,7 +356,43 @@ In the dashboard:
 - SMTP: use the project's own domain, with SPF, DKIM and DMARC.
 - Plan: Pro before launch, for daily backups and no pausing (ADR-014).
 
-**Vercel:** import the repo. `vercel.json` pins functions to Sydney (`syd1`) and schedules the daily heartbeat. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, plus the variables under "Scheduled checks", and add the Vercel domain to Supabase's Auth URL settings.
+**Vercel:** import the repo. `vercel.json` pins functions to Sydney (`syd1`) and schedules the daily heartbeat. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, plus the variables under "Scheduled checks" and "Domains and search engines", and add the site's domain to Supabase's Auth URL settings.
+
+## Domains and search engines
+
+The site lives at **paidbyyou.nz**. `src/lib/site.ts` holds that name and the other domains that only redirect to it.
+
+**Before launch** (and on every preview), nothing is indexed: `robots.txt` says `Disallow: /` and every page carries `noindex`. That's the default, so a staging deploy can't end up in Google early.
+
+**Vercel environment variables (Production):**
+
+- `NEXT_PUBLIC_SITE_URL=https://paidbyyou.nz`: the address used in canonical links, share cards, the sitemap and structured data.
+- `SITE_INDEXABLE=true`: set this on launch day, then redeploy (it's read at build time). It only takes effect on the Production environment, so leave it unset for Preview.
+- Optional `GOOGLE_SITE_VERIFICATION` / `BING_SITE_VERIFICATION`: only if you verify with a meta tag instead of DNS.
+
+**Domains (Vercel, Settings, Domains):** add `paidbyyou.nz` as the primary domain. Add `www.paidbyyou.nz`, `paidbyou.nz`, `paidbyyou.co.nz` and `paid-by-you.nz` (each with `www.`), each set to **Redirect to paidbyyou.nz** with **308 Permanent**. `next.config.ts` does the same redirects as a backstop, and `src/proxy.ts` sends the production `*.vercel.app` address to the real domain (except `/api`, for the scheduled jobs). Add `https://paidbyyou.nz` to Supabase's Auth URL settings.
+
+**After launch:**
+
+1. Google Search Console: add a **Domain** property for `paidbyyou.nz`, verify it with the DNS TXT record, then submit `https://paidbyyou.nz/sitemap.xml` under Sitemaps.
+2. Bing Webmaster Tools: import the site from Search Console (one click), which also covers DuckDuckGo and Ecosia.
+3. Check a page with Google's Rich Results Test (structured data) and a share preview with opengraph.xyz.
+
+**What the code does:**
+
+| Where | What |
+| --- | --- |
+| `src/app/robots.ts` | Closed before launch. After: open, except `/office/` (but not `/office/terms`), `/respond/`, `/api/`, `/admin/`, and the sitemap address. |
+| `src/app/sitemap.ts` | The fixed pages, every MP, every MP's quarter pages and every round, dated by when the figures were published. Built on request from cached data. |
+| `src/lib/seo/meta.ts` | `pageMeta()`: title, description, canonical address, Open Graph and X card text for a page. |
+| `src/lib/seo/descriptions.ts` | The same factual wording for every MP, quarter and round. No figures or rankings. |
+| `opengraph-image.tsx` (site, `/mps/[slug]`, `/responses/[quarter]`) | 1200×630 share pictures: logo, name, party and seat, site address. No photos, dollar figures or party colours. |
+| `src/lib/seo/structured-data.ts` | `WebSite` and `Organization` on the home page, `Dataset` on `/data` (Google Dataset Search), breadcrumbs on MP and quarter pages. |
+| `src/app/not-found.tsx` | The 404 page. An unknown MP, quarter or round shows it with `noindex`. (With partial prerendering the status is 200, because the page shell is sent before the address is checked; search engines go by the noindex.) |
+
+Sorted views (`/responses?sort=…`) point at the plain address. Compare with chosen MPs is `noindex, follow`: it can be shared, with the MPs' names in the title, but isn't listed in search. A filtered CSV (`?mp=…`) is sent with `X-Robots-Tag: noindex`; the whole files can be found. The office, team, invitation, sign-in and answer-link pages are all `noindex`.
+
+If an MP's slug ever changes, add a redirect from the old one in `next.config.ts` so links and search results keep working.
 
 ## Project structure
 
@@ -365,9 +408,11 @@ src/
   app/api/cron/             Endpoints for the scheduled checks (CRON_SECRET only)
   lib/data/                 Shared source readers, name matching, check logic and email reports
   lib/env.ts                Validated environment variables
+  lib/site.ts               The site's address, redirect domains and the launch noindex switch
+  lib/seo/                  Page metadata, sitemap, robots, share cards and structured data
   lib/supabase/             Browser, server and proxy clients
   lib/validation/           Zod schemas shared by client and server
-  proxy.ts                  Refreshes the session; guards /office and /admin
+  proxy.ts                  Refreshes the session; guards /office and /admin; *.vercel.app redirect
   theme.ts                  MUI theme
 supabase/
   config.jsonc              Local Supabase config

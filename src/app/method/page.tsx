@@ -7,12 +7,14 @@ import { ExplainedBar } from "@/components/disclosure/ExplainedBar";
 import { NotDescribed } from "@/components/disclosure/NotDescribed";
 import { MIN_PEERS } from "@/lib/data/compare-model";
 import { formatDollars } from "@/lib/format";
+import { pageMeta } from "@/lib/seo/meta";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMeta({
   title: "Method",
   description:
     "Where the figures come from, how they're checked, how figures are flagged against comparable MPs, and how corrections work.",
-};
+  path: "/method",
+});
 
 const SECTIONS = [
   ["sources", "Sources"],

@@ -5,17 +5,24 @@ import { RoundResponses } from "@/components/disclosure/RoundResponses";
 import { getRoundResponses, getSentRounds } from "@/lib/data/responses";
 import { readSort } from "@/lib/data/responses-model";
 import { formatPeriod } from "@/lib/format";
+import { roundDescription } from "@/lib/seo/descriptions";
+import { pageMeta } from "@/lib/seo/meta";
 
 export async function generateMetadata({
   params,
 }: PageProps<"/responses/[quarter]">): Promise<Metadata> {
   const { quarter } = await params;
   const round = (await getSentRounds()).find((r) => r.key === quarter);
-  return {
-    title: round
-      ? `Who answered: ${formatPeriod(round.periodStart, round.periodEnd)}`
-      : "Not found",
-  };
+  // Here as well as in the page, so the head carries the not-found title and noindex.
+  if (!round) notFound();
+  const period = formatPeriod(round.periodStart, round.periodEnd);
+  // Sorted views (?sort=…) all point at the plain address.
+  return pageMeta({
+    title: `Who answered: ${period}`,
+    description: roundDescription(period),
+    path: `/responses/${quarter}`,
+    image: `/responses/${quarter}/opengraph-image`,
+  });
 }
 
 async function Round({
