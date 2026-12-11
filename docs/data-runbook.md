@@ -80,6 +80,8 @@ Ministers aren't asked about their DIA figures in v1 (ADR-016, change of 10 Dece
 
 ```
 pnpm disclosure prepare --source parliament --period 2027-01-01
+pnpm disclosure import-emails
+pnpm disclosure import-emails --commit
 pnpm disclosure emails
 pnpm disclosure set-email <slug> <address>
 pnpm disclosure invite <round>
@@ -89,6 +91,7 @@ pnpm disclosure invite <round> --send
 
 - `prepare` builds each sitting MP's questions from their published figures, splits travel into domestic and international where the release does, and records which figures the compare page flags (offices aren't asked about flags). To see the split on a test round that was already prepared, run `reset-test` and `prepare` again. It lists MPs with no official address: add each from their parliament.nz page with `set-email`, then run `prepare` again (it only adds what's missing).
 - `prepare` also lists who wasn't asked and why: MPs who left Parliament (expected), terms flagged for checking or with no open term (check with `pnpm review` before sending), ministers at any time in the quarter (not asked about that quarter, ADR-016), and sitting MPs with nothing to ask about. Load and publish DIA's release for the quarter first, or ministers can't be told apart: `prepare` warns when it's missing.
+- **Official addresses.** Put Parliament's "Member contact details" CSV in `data/emails/` (gitignored, like the rest of `data/`: it holds contact details). `import-emails` reads every `.csv` there, matches each name the way the expense import does (the file can't hold macrons, so a `?` in a name matches any letter), and shows what it would save. `--commit` saves it. It only fills blank addresses: if an MP already has a different one, it's listed for you to check and change with `set-email`. MPs who have left are skipped. It lists names it couldn't match (for example "Lu, Nan" for Nancy Lu) and sitting MPs still without an address: new MPs aren't in the file until Parliament updates it, so add those from their parliament.nz page with `set-email`. Addresses don't follow one pattern (Dan.Bidois, David.WilsonMP), so never guess one.
 - `invite --send` on a real round refuses to send while any invited MP has no address, because the 21 days start at the first send. `pnpm disclosure invite <round> --send --skip-missing` sends to the rest anyway; anyone added later gets less of the 21 days.
 - `--only <slug>` on `invite` or `remind` sends to one MP.
 - Read the preview file the dry run writes, and send yourself one with `--test-to` before the first real send of a term.

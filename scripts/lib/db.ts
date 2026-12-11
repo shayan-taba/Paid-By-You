@@ -7,12 +7,20 @@
  * SERVICE_ROLE_KEY from `pnpm exec supabase status -o env`, which always works.
  */
 import { createClient } from "@supabase/supabase-js";
+import { PROD_MARKER, isLocalUrl } from "./target";
 
 export function createScriptClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!url || !key)
     throw new Error("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY in .env.local");
+  // A hosted database is only reached through `pnpm prod <command>` (scripts/prod.ts).
+  if (!isLocalUrl(url) && process.env[PROD_MARKER] !== "production") {
+    throw new Error(
+      `This points at a hosted database (${new URL(url).host}). Keep .env.local on the local ` +
+        "database, and run production commands as pnpm prod <command>.",
+    );
+  }
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 

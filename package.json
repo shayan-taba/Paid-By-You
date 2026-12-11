@@ -27,7 +27,8 @@
     "review": "tsx --env-file-if-exists=.env.local scripts/review/review.ts",
     "releases": "tsx --env-file-if-exists=.env.local scripts/releases/releases.ts",
     "photos": "tsx --env-file-if-exists=.env.local scripts/photos/photos.ts",
-    "disclosure": "tsx --env-file-if-exists=.env.local scripts/disclosure/disclosure.ts"
+    "disclosure": "tsx --env-file-if-exists=.env.local scripts/disclosure/disclosure.ts",
+    "prod": "tsx scripts/prod.ts"
   },
   "dependencies": {
     "@emotion/cache": "^11.14.0",

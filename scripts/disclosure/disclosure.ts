@@ -8,6 +8,9 @@
  *   pnpm disclosure prepare --source parliament --test-round   an earlier quarter, for local tests
  *   pnpm disclosure emails                                  invited MPs with no official address
  *   pnpm disclosure set-email <slug> <address>
+ *   pnpm disclosure import-emails [<csv or folder>] [--commit]
+ *                                       fill blank addresses from Parliament's contact CSV
+ *                                       (default folder data/emails; dry run without --commit)
  *   pnpm disclosure invite <round>                          dry run: recipients and one preview
  *   pnpm disclosure invite <round> --test-to <address>      sends one preview to you, changes nothing
  *   pnpm disclosure invite <round> --send                   sends, and starts the 21 days
@@ -35,13 +38,15 @@
  * be sent to Mailpit on a local database.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { ExpenseGroup, ExpenseSource } from "../../src/lib/data/expense-columns";
 import { formatDollars, formatPeriod } from "../../src/lib/format";
 import { FIRST_ROUND } from "../../src/lib/data/public-model";
 import { createScriptClient, describeError } from "../lib/db";
 import { dailyCap, providerName, sendMail, startOfNzDay } from "../../src/lib/mailer";
+import { decodeCsv, planEmails, readContacts, type Identity, type Mp } from "./email-import";
 import { invitationEmail, reminderEmail, type Block, type Sender } from "./emails";
 import type { Adjustment } from "../../src/lib/validation/questions";
 
@@ -58,6 +63,7 @@ const { values: opts, positionals } = parseArgs({
     "test-round": { type: "boolean", default: false },
     only: { type: "string" },
     "skip-missing": { type: "boolean", default: false },
+    commit: { type: "boolean", default: false },
   },
 });
 
@@ -545,6 +551,122 @@ async function setEmail() {
   if (error) throw error;
   if (!data.length) throw new Error(`No MP ${slug}`);
   console.log(`${slug}: ${address.toLowerCase()}`);
+}
+
+/** Every row of a table, past PostgREST's 1,000-row page. */
+async function allRows<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await page(from, from + 999);
+    if (error) throw error;
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+/**
+ * Fills in blank official addresses from Parliament's "Member contact details" CSV. Matches
+ * names the way the expense import does; never replaces an address that's already set, and
+ * never guesses one. Without --commit it only shows what it would do.
+ */
+async function importEmails() {
+  const [, given] = positionals;
+  const file = given ?? "data/emails";
+  const files = (await stat(file)).isDirectory()
+    ? (await readdir(file))
+        .filter((f) => /\.csv$/i.test(f))
+        .sort()
+        .map((f) => join(file, f))
+    : [file];
+  if (!files.length) throw new Error(`No .csv files in ${file}`);
+  const contacts = (
+    await Promise.all(files.map(async (f) => readContacts(decodeCsv(await readFile(f)))))
+  ).flat();
+  const [names, mpRows, terms] = await Promise.all([
+    allRows<{ mp_id: string; value: string }>((a, b) =>
+      db.from("mp_identifiers").select("mp_id, value").eq("kind", "name").order("id").range(a, b),
+    ),
+    allRows<{ id: string; slug: string; official_email: string | null }>((a, b) =>
+      db.from("mps").select("id, slug, official_email").order("slug").range(a, b),
+    ),
+    allRows<{ mp_id: string }>((a, b) =>
+      db
+        .from("mp_terms")
+        .select("mp_id")
+        .is("ended_on", null)
+        .in("status", ["sworn_in", "elected"])
+        .order("mp_id")
+        .range(a, b),
+    ),
+  ]);
+  const sitting = new Set(terms.map((t) => t.mp_id));
+  const identities: Identity[] = [...names.map((n) => ({ mpId: n.mp_id, value: n.value }))];
+  const { data: fullNames, error: fnErr } = await db.from("mps").select("id, full_name");
+  if (fnErr) throw fnErr;
+  // The record's own name too, also as "Surname, Given" (the CSV's order), for MPs whose
+  // names haven't appeared in a release yet.
+  for (const m of fullNames ?? []) {
+    const full = String(m.full_name).trim();
+    identities.push({ mpId: m.id as string, value: full });
+    const at = full.lastIndexOf(" ");
+    if (at > 0)
+      identities.push({
+        mpId: m.id as string,
+        value: `${full.slice(at + 1)}, ${full.slice(0, at)}`,
+      });
+  }
+  const mps: Mp[] = mpRows.map((m) => ({
+    id: m.id,
+    slug: m.slug,
+    email: m.official_email,
+    sitting: sitting.has(m.id),
+  }));
+  const plan = planEmails(contacts, identities, mps);
+
+  const show = (title: string, items: string[]) => {
+    if (!items.length) return;
+    console.log(`\n${title} (${items.length}):`);
+    for (const i of items) console.log(`  ${i}`);
+  };
+  console.log(`${contacts.length} rows in ${files.join(", ")}.`);
+  show(
+    opts.commit ? "Address saved" : "Would save (blank now)",
+    plan.set.map((s) => `${s.slug.padEnd(30)} ${s.email}`),
+  );
+  show(
+    "Different from the address already saved, left as is: check, then set-email if the file is right",
+    plan.differs.map((d) => `${d.slug.padEnd(30)} saved ${d.current}, file ${d.file}`),
+  );
+  show(
+    "Names not matched to one MP: add these by hand with set-email",
+    plan.unmatched.map((u) => `${u.name} (${u.why})`),
+  );
+  show(
+    "Not an @parliament.govt.nz address, skipped",
+    plan.badAddress.map((b) => `${b.name}: ${b.email || "blank"}`),
+  );
+  show(
+    "Not sitting now (left Parliament), skipped",
+    plan.notSitting.map((n) => n.slug),
+  );
+  if (plan.same.length) console.log(`\n${plan.same.length} already have this address.`);
+  show("Sitting MPs still with no address after this: add with set-email", plan.stillMissing);
+
+  if (!opts.commit) {
+    console.log("\nDry run: nothing saved. Run again with --commit to save the addresses above.");
+    return;
+  }
+  for (const s of plan.set) {
+    const { error } = await db
+      .from("mps")
+      .update({ official_email: s.email })
+      .eq("slug", s.slug)
+      .is("official_email", null);
+    if (error) throw error;
+  }
+  console.log(`\n${plan.set.length} saved.`);
 }
 
 function sender(): Sender & { from: string } {
@@ -1144,6 +1266,7 @@ async function main() {
     prepare,
     emails,
     "set-email": setEmail,
+    "import-emails": importEmails,
     invite,
     remind,
     status,
