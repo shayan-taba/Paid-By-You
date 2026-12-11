@@ -42,3 +42,21 @@ export function describeError(err: unknown): string {
   if (e?.message) return [e.code, e.message, e.details, e.hint].filter(Boolean).join(" | ");
   return String(err);
 }
+
+/**
+ * Runs a script's main: prints the error and exits 1 on failure. On success it exits once
+ * the work is done, even if a connection is still held open (a hosted database's keep-alive
+ * sockets once left `pnpm prod import:members` waiting after its summary). The timer is
+ * unref'd, so a script that finishes cleanly exits at once; the wait lets output flush.
+ */
+export function runScript(main: () => Promise<void>) {
+  main().then(
+    () => {
+      setTimeout(() => process.exit(0), 2000).unref();
+    },
+    (err) => {
+      console.error(describeError(err));
+      process.exit(1);
+    },
+  );
+}

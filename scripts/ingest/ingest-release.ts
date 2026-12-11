@@ -23,7 +23,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
-import { createScriptClient, describeError } from "../lib/db";
+import { createScriptClient, describeError, runScript } from "../lib/db";
 import { parseCsv } from "./members";
 import { markApplied, pendingDecisions, raiseReviewItems } from "../../src/lib/data/review";
 import {
@@ -810,7 +810,4 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(describeError(err));
-  process.exit(1);
-});
+runScript(main);

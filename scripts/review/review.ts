@@ -33,7 +33,7 @@ import {
 import { addMapping, MAPPINGS_FILE } from "../ingest/columns";
 import { surnameCandidates } from "../../src/lib/data/names";
 import { parseCsv } from "../ingest/members";
-import { createScriptClient, describeError } from "../lib/db";
+import { createScriptClient, describeError, runScript } from "../lib/db";
 
 const { values: opts, positionals } = parseArgs({
   allowPositionals: true,
@@ -353,13 +353,22 @@ async function decideMany(action: Choice["action"]) {
     if (!opts.batch || !opts.kind)
       throw new Error("--all needs --batch and --kind, to keep bulk decisions deliberate");
     items = await query();
+    if (!items.length) {
+      console.log(
+        `No open items in batch "${opts.batch}" of kind ${opts.kind}. ` +
+          "See pnpm review for the open batches and kinds.",
+      );
+      return;
+    }
   } else {
     const ids = positionals.slice(1).map(Number);
     if (!ids.length || ids.some((n) => !Number.isInteger(n)))
       throw new Error("Give item numbers, e.g. 12 13");
     items = await load(ids);
   }
+  let n = 0;
   for (const item of items) {
+    n++;
     await decide(item, {
       action,
       mapTo: opts["map-to"],
@@ -369,6 +378,7 @@ async function decideMany(action: Choice["action"]) {
       note: opts.note,
     });
   }
+  if (n > 1) console.log(`${n} items ${action}ed.`);
 }
 
 const csvCell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
@@ -474,7 +484,4 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(describeError(err));
-  process.exit(1);
-});
+runScript(main);

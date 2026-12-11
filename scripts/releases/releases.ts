@@ -14,7 +14,7 @@
  * Publishing is meant to be permanent; a mistake is fixed by importing a corrected version.
  */
 import { parseArgs } from "node:util";
-import { createScriptClient, describeError } from "../lib/db";
+import { createScriptClient, runScript } from "../lib/db";
 
 const { values: opts, positionals } = parseArgs({
   allowPositionals: true,
@@ -94,17 +94,18 @@ async function publish() {
     throw new Error("Give release ids (see pnpm releases) or --all");
   }
   const noLink = wanted.filter((r) => !r.xlsx_url && !r.published_at);
-  // A release with no figures is never published (the database refuses it too).
-  const { data: withLines, error: wErr } = await db
-    .from("expense_lines")
-    .select("release_id")
-    .in(
-      "release_id",
-      wanted.map((r) => r.id),
-    )
-    .limit(100000);
-  if (wErr) throw wErr;
-  const hasLines = new Set((withLines ?? []).map((l) => l.release_id as string));
+  // A release with no figures is never published (the database refuses it too). Counted per
+  // release: a plain select of lines stops at the API's row cap (1,000 on hosted Supabase),
+  // which once made releases with figures look empty.
+  const hasLines = new Set<string>();
+  for (const r of wanted) {
+    const { count, error } = await db
+      .from("expense_lines")
+      .select("id", { count: "exact", head: true })
+      .eq("release_id", r.id);
+    if (error) throw error;
+    if (count) hasLines.add(r.id);
+  }
   const empty = wanted.filter((r) => !hasLines.has(r.id) && !r.published_at);
   let ready = wanted.filter((r) => r.xlsx_url && !r.published_at && hasLines.has(r.id));
   // A corrected version needs its reason logged first (the database checks this too).
@@ -172,7 +173,4 @@ async function main() {
   throw new Error(`Unknown command ${command}. See the top of scripts/releases/releases.ts.`);
 }
 
-main().catch((err) => {
-  console.error(describeError(err));
-  process.exit(1);
-});
+runScript(main);

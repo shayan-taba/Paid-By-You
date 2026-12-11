@@ -54,8 +54,13 @@ async function main() {
       throw new Error('This may change production; run it in a terminal to type "prod".');
     }
     const rl = createInterface({ input: process.stdin, output: process.stdout });
-    const answer = await rl.question(`pnpm ${command} ${args.join(" ")}\nType "prod" to run it: `);
+    // Shown as you'd type it: an argument with spaces keeps its quotes. It's passed on as is.
+    const shown = args.map((a) =>
+      /^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`,
+    );
+    const answer = await rl.question(`pnpm ${command} ${shown.join(" ")}\nType "prod" to run it: `);
     rl.close();
+    process.stdin.pause();
     if (answer.trim() !== "prod") {
       console.log("Not run.");
       return;
