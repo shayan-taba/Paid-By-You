@@ -77,9 +77,10 @@ select is((select array_agg(comparison_group::text order by comparison_group::te
              join public.invitations i on i.id = b.invitation_id
             where i.mp_id = 'b0000000-0000-0000-0000-00000000000a'),
           array['accommodation_wellington', 'travel'], 'one block per group with spending, never the total');
-select ok((select b.outlier from public.disclosure_blocks b join public.invitations i on i.id = b.invitation_id
-            where i.mp_id = 'b0000000-0000-0000-0000-00000000000d' and b.comparison_group = 'travel'),
-          'more than twice the comparable median is flagged');
+-- Fewer than 10 comparable MPs, so no flag (ADR-019). figure_comparisons.test.sql covers flags.
+select ok(not (select b.outlier from public.disclosure_blocks b join public.invitations i on i.id = b.invitation_id
+                where i.mp_id = 'b0000000-0000-0000-0000-00000000000d' and b.comparison_group = 'travel'),
+          'a small peer group raises no flag');
 select ok(not (select b.outlier from public.disclosure_blocks b join public.invitations i on i.id = b.invitation_id
                 where i.mp_id = 'b0000000-0000-0000-0000-00000000000a' and b.comparison_group = 'travel'),
           'an ordinary figure is not flagged');

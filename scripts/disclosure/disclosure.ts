@@ -157,8 +157,8 @@ async function prepare() {
   if (source === "executive") {
     throw new Error(
       "Ministers aren't invited to explain their DIA figures in v1 (ADR-016, 10 December 2026). " +
-        "Their pages show those figures as not asked. Ministers are still asked about any " +
-        "Parliament figures above $0 in the parliament round.",
+        "Their pages show those figures as not asked. Anyone who was a minister at any time in " +
+        "a quarter isn't asked about that quarter's Parliament figures either.",
     );
   }
   if (source !== "parliament") {
@@ -234,7 +234,27 @@ async function prepare() {
   if (noEmail.length) {
     console.log(`${noEmail.length} have no official address yet (pnpm disclosure emails).`);
   }
-  await reportNotAsked(release.id, source, invites);
+  // Ministers are left out using DIA's figures for the quarter. DIA can publish later than
+  // Parliament, so say so when its release isn't loaded yet.
+  const { count: dia, error: diaErr } = await db
+    .from("releases")
+    .select("id", { count: "exact", head: true })
+    .eq("source", "executive")
+    .not("published_at", "is", null)
+    .lte("period_start", release.period_end)
+    .gte("period_end", release.period_start);
+  if (diaErr) throw diaErr;
+  if (!dia) {
+    console.log(
+      "Warning: no published DIA release covers this quarter, so ministers can't be left out. " +
+        "Load and publish DIA's release first (pnpm ingest, pnpm releases), then run prepare again " +
+        "before sending: invitations already made stay, so delete the round if it included ministers.",
+    );
+  }
+  await reportNotAsked(release.id, source, invites, {
+    start: release.period_start,
+    end: release.period_end,
+  });
   console.log(`Next: pnpm disclosure invite ${id.slice(0, 8)}`);
 }
 
@@ -243,7 +263,12 @@ async function prepare() {
  * (ADR-004), so MPs who have left are expected here. A flagged term, or a sitting MP with no
  * open term, needs checking before the round is sent.
  */
-async function reportNotAsked(releaseId: string, source: ExpenseSource, invites: Invite[]) {
+async function reportNotAsked(
+  releaseId: string,
+  source: ExpenseSource,
+  invites: Invite[],
+  period: { start: string; end: string },
+) {
   const { data: totals, error } = await db
     .from("expense_group_totals")
     .select("mp_id, comparison_group, amount_cents")
@@ -259,17 +284,17 @@ async function reportNotAsked(releaseId: string, source: ExpenseSource, invites:
   // accommodation DIA pays. In v1 they aren't asked about their DIA figures (ADR-016).
   const { data: sitting, error: sErr } = await db
     .from("mp_terms")
-    .select("mp_id, mps(slug)")
+    .select("mp_id")
     .is("ended_on", null)
     .in("status", ["sworn_in", "elected"]);
   if (sErr) throw sErr;
-  const nothing = [
-    ...new Map(
-      sitting
-        .filter((t) => !spent.has(t.mp_id as string))
-        .map((t) => [t.mp_id, (t.mps as unknown as { slug: string }).slug]),
-    ).values(),
-  ];
+  const sittingIds = new Set(sitting.map((t) => t.mp_id as string));
+  const nothingIds = [...sittingIds].filter((m) => !spent.has(m));
+  const { data: nothingMps, error: nErr } = nothingIds.length
+    ? await db.from("mps").select("id, slug").in("id", nothingIds)
+    : { data: [], error: null };
+  if (nErr) throw nErr;
+  const nothing = (nothingMps ?? []).map((m) => m.slug as string);
   if (nothing.length) {
     const who =
       source === "parliament"
@@ -289,23 +314,38 @@ async function reportNotAsked(releaseId: string, source: ExpenseSource, invites:
   ]);
   if (mErr) throw mErr;
   if (tErr) throw tErr;
+  const { data: ministers, error: minErr } = await db
+    .from("expense_lines")
+    .select("mp_id, releases!inner(source, period_start, period_end, published_at)")
+    .in("mp_id", missing)
+    .neq("amount_cents", 0)
+    .eq("releases.source", "executive")
+    .not("releases.published_at", "is", null)
+    .lte("releases.period_start", period.end)
+    .gte("releases.period_end", period.start);
+  if (minErr) throw minErr;
+  const minister = new Set((ministers ?? []).map((l) => l.mp_id as string));
   const groups = new Map<string, string[]>();
   for (const m of mps) {
     const latest = terms.find((t) => t.mp_id === m.id);
-    const why = !latest
-      ? "no term on record"
-      : latest.status === "flagged"
-        ? `term flagged for checking (${latest.parliament_no}th Parliament)`
-        : latest.status === "ended"
-          ? `left Parliament${latest.reason_for_leaving ? ` (${String(latest.reason_for_leaving).toLowerCase()})` : ""}`
-          : "no open term";
+    const why = minister.has(m.id as string)
+      ? "a minister during the quarter (not asked about it, ADR-016)"
+      : !latest
+        ? "no term on record"
+        : latest.status === "flagged"
+          ? `term flagged for checking (${latest.parliament_no}th Parliament)`
+          : latest.status === "ended"
+            ? `left Parliament${latest.reason_for_leaving ? ` (${String(latest.reason_for_leaving).toLowerCase()})` : ""}`
+            : "no open term";
     groups.set(why, [...(groups.get(why) ?? []), m.slug as string]);
   }
   console.log(`${missing.length} MPs with spending in this release weren't asked:`);
   for (const [why, slugs] of [...groups].sort((a, b) => b[1].length - a[1].length)) {
     console.log(`  ${slugs.length} ${why}: ${slugs.sort().join(", ")}`);
   }
-  if ([...groups.keys()].some((k) => !k.startsWith("left Parliament"))) {
+  if (
+    [...groups.keys()].some((k) => !k.startsWith("left Parliament") && !k.startsWith("a minister"))
+  ) {
     console.log(
       "  Check any that aren't 'left Parliament' (pnpm review), then run prepare again. It only adds what's missing.",
     );

@@ -7,6 +7,7 @@ const pages = [
   "/method",
   "/corrections",
   "/data",
+  "/compare",
   "/office/terms",
   "/responses",
   "/office/sign-in",

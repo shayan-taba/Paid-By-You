@@ -6,6 +6,7 @@ const HOW_IT_WORKS = [
   ["/about", "Overview"],
   ["/method", "Method"],
   ["/corrections", "Corrections"],
+  ["/data", "Download data"],
 ] as const;
 
 export function SiteHeader() {
@@ -28,6 +29,11 @@ export function SiteHeader() {
               </AppLink>
             </li>
             <li>
+              <AppLink href="/compare" underline="hover" color="text.primary">
+                Compare
+              </AppLink>
+            </li>
+            <li>
               <AppLink
                 href="/responses"
                 underline="hover"
@@ -36,11 +42,6 @@ export function SiteHeader() {
               >
                 <DisclosureIcon size={18} className="text-[#5B3A84]" />
                 Who answered
-              </AppLink>
-            </li>
-            <li>
-              <AppLink href="/data" underline="hover" color="text.primary">
-                Data
               </AppLink>
             </li>
             <NavMenu label="How it works" href="/about" items={HOW_IT_WORKS} />

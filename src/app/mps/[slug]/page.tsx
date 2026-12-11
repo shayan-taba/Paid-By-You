@@ -17,6 +17,7 @@ import { OnThisPage } from "@/components/OnThisPage";
 import { SOURCE, SourceSpending } from "@/components/SourceSpending";
 import { ExplanationRecord } from "@/components/disclosure/ExplanationRecord";
 import { InTheirWords } from "@/components/disclosure/InTheirWords";
+import { compareHref } from "@/lib/data/compare-model";
 import { DATASETS, downloadHref } from "@/lib/data/downloads-model";
 import { latestAsked } from "@/lib/data/own-words-model";
 import { allNil, latestQuarter } from "@/lib/data/public-model";
@@ -79,6 +80,11 @@ async function Profile({ slug }: { slug: string }) {
             {mp.profile_url && (
               <p className="mt-1 text-sm">
                 <Link href={mp.profile_url}>Official profile on parliament.nz</Link>
+              </p>
+            )}
+            {spending.length > 0 && (
+              <p className="mt-1 text-sm">
+                <AppLink href={compareHref([mp.slug])}>Compare with similar MPs</AppLink>
               </p>
             )}
             <ExplanationRecord invitations={invitations} slug={mp.slug} current={current} />

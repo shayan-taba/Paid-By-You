@@ -9,6 +9,7 @@ import {
   FIRST_ROUND,
   FIRST_ROUND_END,
   invitationFor,
+  ministerDuring,
   quarterKey,
   type QuarterFigures,
 } from "@/lib/data/public-model";
@@ -45,8 +46,9 @@ export function Explanation({
     return (
       <>
         <StatusBadge state="not_asked" />
-        {q.periodStart < FIRST_ROUND &&
-          ` Questions start with ${formatPeriod(FIRST_ROUND, FIRST_ROUND_END)}.`}
+        {q.periodStart < FIRST_ROUND
+          ? ` Questions start with ${formatPeriod(FIRST_ROUND, FIRST_ROUND_END)}.`
+          : ministerDuring(q, all) && " A minister during this quarter."}
       </>
     );
   }

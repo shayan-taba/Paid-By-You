@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "@mui/material/Link";
@@ -64,6 +65,7 @@ function FileLink({
 }
 
 async function Downloads() {
+  await connection();
   const data = await getDownloadData();
   // Each quarter with figures, newest first, labelled by Parliament's period where there is one.
   const quarters = new Map<string, { label: string; asked: boolean }>();

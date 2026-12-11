@@ -47,7 +47,7 @@ The first public release needs 10 Must stories. A plain-email pilot with 10 MPs 
 | ID | Persona | Priority | Story | Acceptance criteria |
 | --- | --- | --- | --- | --- |
 | P1 | Citizen | Must | As a citizen, I want to find my MP by name, electorate or party, so I can see their spending. | Search returns results as I type; electorate lookup works; usable on a 375px-wide phone screen. |
-| P2 | Citizen | Must | As a citizen, I want to see my MP's spending by category and quarter against similar MPs, so I can judge whether it is normal. | Chart by category per quarter; comparison with the median of a peer group (list or electorate, travel distance from Wellington); every figure links to its official source. |
+| P2 | Citizen | Must | As a citizen, I want to see my MP's spending by category and quarter against similar MPs, so I can judge whether it is normal. | Chart by category per quarter; comparison with the median of a peer group (list or electorate; travel distance from Wellington deferred on 11 December 2026, see ADR-019); every figure links to its official source. |
 | P3 | Citizen | Must | As a citizen, I want to read the MP's own explanation next to the figure it explains, so I get the context. | Answer shown beside its figure with date answered; labelled as the MP's own statement; edits show a visible history. |
 | P4 | Citizen | Should | As a citizen, I want to see which MPs answered this quarter, so I know who engages. | Table by MP and party; "invited", "answered", "declined" and, after the 21-day deadline, "no response" shown separately; neutral wording, no ranking labels. |
 | P5 | Citizen | Could | As a citizen, I want an email when my MP's new figures or answers are published. | Opt-in with double confirmation; one-click unsubscribe; no more than one email per quarter per MP. |
@@ -73,7 +73,7 @@ The biggest unknown is whether MPs will answer at all, so test that before build
 
 - [ ] Email 10 MPs across parties one sample question about their latest quarter, and record who replies within 21 days.
 - [ ] Confirm the formats and licence of the Parliamentary Service and DIA releases, and whether reuse needs attribution (ADR-009).
-- [ ] Get a short legal read on defamation risk for outlier flags and on the Privacy Act 2020 for answers that mention other people (ADR-010).
+- [ ] Get a short legal read on the Privacy Act 2020 for answers that mention other people (ADR-010). Flags no longer wait on a defamation read: decided on 11 December 2026 to show them with strictly factual wording (ADR-010).
 - [ ] Check the Q1 and Q2 purpose categories against the categories in the official releases.
 - [ ] Choose a name and write the non-partisan stance statement for the About page.
 - [ ] Write the requirements spec (functional and non-functional), then architecture and an MVP roadmap.

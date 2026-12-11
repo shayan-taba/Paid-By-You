@@ -123,7 +123,10 @@ export function SourceSpending({
         <figcaption className="mb-2 text-sm text-[#4A525C]">
           Quarterly spending by type, oldest first. The table below has the same figures.
         </figcaption>
-        <div aria-hidden="true">
+        <div
+          role="img"
+          aria-label="Chart of quarterly spending by type. The table below has the same figures."
+        >
           <SpendingChart
             separateLabel={separateName}
             quarters={[...quarters].reverse().map((q) => ({
