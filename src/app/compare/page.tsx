@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import Link from "@mui/material/Link";
+import { ExternalLink } from "@/components/ExternalLink";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
 import { DownloadLinks } from "@/components/DownloadLinks";
@@ -225,9 +225,9 @@ function SourceLinks({ columns, source }: { columns: CompareColumn[]; source: Ex
       {[...files.values()].map((f, i) => (
         <span key={f.url}>
           {i > 0 && " · "}
-          <Link href={f.url}>
+          <ExternalLink href={f.url}>
             Official spreadsheet{f.version > 1 ? ` (corrected, version ${f.version})` : ""}
-          </Link>
+          </ExternalLink>
         </span>
       ))}
       {" · "}

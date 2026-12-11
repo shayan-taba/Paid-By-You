@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import Link from "@mui/material/Link";
+import { ExternalLink } from "@/components/ExternalLink";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -98,7 +98,7 @@ async function Profile({ slug }: { slug: string }) {
             </p>
             {mp.profile_url && (
               <p className="mt-1 text-sm">
-                <Link href={mp.profile_url}>Official profile on parliament.nz</Link>
+                <ExternalLink href={mp.profile_url}>Official profile on parliament.nz</ExternalLink>
               </p>
             )}
             {spending.length > 0 && (
@@ -188,7 +188,8 @@ async function Profile({ slug }: { slug: string }) {
                 {mp.profile_url && (
                   <>
                     {" "}
-                    The <Link href={mp.profile_url}>official profile</Link> has their full history.
+                    The <ExternalLink href={mp.profile_url}>official profile</ExternalLink> has
+                    their full history.
                   </>
                 )}
               </Typography>

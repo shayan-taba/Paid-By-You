@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@mui/material/Link";
+import { ExternalLink } from "@/components/ExternalLink";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
 import { FiguresIcon } from "@/components/FiguresIcon";
@@ -386,7 +387,7 @@ export default function HowItWorksPage() {
           {source && (
             <>
               {" "}
-              (<Link href={source}>source code</Link>)
+              (<ExternalLink href={source}>source code</ExternalLink>)
             </>
           )}
           . Reusing it needs permission.
