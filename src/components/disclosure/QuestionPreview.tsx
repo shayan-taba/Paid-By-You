@@ -1,18 +1,25 @@
 import type { Block } from "@/lib/data/disclosure";
-import { ASKED_GROUPS, QUESTION_NAMES } from "@/lib/validation/answer";
-import { infoLine, questionHeading, questionLines } from "@/lib/validation/questions";
+import {
+  infoLine,
+  notAskedLines,
+  questionHeading,
+  questionLines,
+  type Adjustment,
+} from "@/lib/validation/questions";
 
 /** The questions an invitation asks, read-only, as the office sees them before signing in. */
 export function QuestionPreview({
   blocks,
   info,
+  adjustments = [],
   parliament,
 }: {
   blocks: Block[];
   info: Block[];
+  adjustments?: Adjustment[];
   parliament: boolean;
 }) {
-  const nil = ASKED_GROUPS.filter((g) => !blocks.some((b) => b.group === g));
+  const notAsked = notAskedLines(blocks, adjustments);
   return (
     <>
       <ol className="m-0 flex flex-col gap-4 pl-5">
@@ -29,14 +36,13 @@ export function QuestionPreview({
         {parliament && <li>Family travel: how many trips did family members take this quarter?</li>}
         <li>Anything you&apos;d like readers to know about these figures? (optional)</li>
       </ol>
-      {(nil.length > 0 || info.length > 0) && (
+      {(notAsked.length > 0 || info.length > 0) && (
         <div className="mt-4 text-[0.9375rem] text-[#4A525C]">
-          {nil.length > 0 && (
-            <p className="m-0">
-              Nil this quarter, so nothing to explain:{" "}
-              {nil.map((g) => QUESTION_NAMES[g]).join(", ")}.
+          {notAsked.map((l) => (
+            <p key={l} className="m-0">
+              {l}
             </p>
-          )}
+          ))}
           {info.map((b) => (
             <p key={b.group} className="m-0">
               {infoLine(b)}

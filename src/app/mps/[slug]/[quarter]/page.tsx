@@ -5,7 +5,7 @@ import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
 import { StatusLine } from "@/components/disclosure/StatusLine";
-import { MethodLink } from "@/components/MethodLink";
+import { RulesLink } from "@/components/RulesLink";
 import { AnswerBlocks } from "@/components/disclosure/AnswerBlocks";
 import { DisclosurePanel } from "@/components/disclosure/DisclosurePanel";
 import { OwnWords } from "@/components/disclosure/OwnWords";
@@ -95,6 +95,11 @@ function SourceQuarter({
       <Typography variant="body2" color="text.secondary" className="mb-4 max-w-3xl">
         {text.intro}
       </Typography>
+      {text.rules && (
+        <p className="-mt-2 mb-4">
+          <RulesLink rules={text.rules} />
+        </p>
+      )}
 
       <dl className="m-0 mb-4 grid max-w-md grid-cols-[1fr_auto] gap-x-6 gap-y-2">
         {[...GROUPS, ["reported_separately", separate] as const].map(([group, label]) => (
@@ -188,10 +193,11 @@ function OfficeAnswer({ inv, source }: { inv: InvitationView; source: string }) 
       >
         {current && (
           <>
-            <AnswerBlocks blocks={inv.blocks} answer={current.answer} />
-            <p className="mt-3 mb-0">
-              <MethodLink anchor="explained" />
-            </p>
+            <AnswerBlocks
+              blocks={inv.blocks}
+              answer={current.answer}
+              adjustments={inv.adjustments}
+            />
           </>
         )}
       </OwnWords>
@@ -208,7 +214,13 @@ function OfficeAnswer({ inv, source }: { inv: InvitationView; source: string }) 
                   {v.withdrawnAt &&
                     `: withdrawn ${formatNzDate(v.withdrawnAt)}. ${v.withdrawnReason}`}
                 </p>
-                {!v.withdrawnAt && <AnswerBlocks blocks={inv.blocks} answer={v.answer} />}
+                {!v.withdrawnAt && (
+                  <AnswerBlocks
+                    blocks={inv.blocks}
+                    answer={v.answer}
+                    adjustments={inv.adjustments}
+                  />
+                )}
               </li>
             ))}
           </ol>

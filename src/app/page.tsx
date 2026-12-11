@@ -6,7 +6,7 @@ import { DisclosureIcon } from "@/components/disclosure/DisclosureIcon";
 import { FiguresIcon } from "@/components/FiguresIcon";
 import { OwnWords } from "@/components/disclosure/OwnWords";
 import { ResponseSummary } from "@/components/disclosure/ResponseSummary";
-import { FIRST_ROUND, quarterKey } from "@/lib/data/public-model";
+import { FIRST_ROUND, FIRST_ROUND_END, quarterKey } from "@/lib/data/public-model";
 import { getRecentAnswers, getRoundResponses, getSentRounds } from "@/lib/data/responses";
 import { countStatuses } from "@/lib/data/responses-model";
 import { formatNzDate, formatPeriod } from "@/lib/format";
@@ -104,7 +104,7 @@ export default async function Home() {
           ) : (
             <Typography className="m-0">
               The first questions go to MPs once Parliament publishes the{" "}
-              {formatPeriod(FIRST_ROUND, "2027-03-31")} figures. Until then, you can browse every
+              {formatPeriod(FIRST_ROUND, FIRST_ROUND_END)} figures. Until then, you can browse every
               MP&apos;s published expenses.
             </Typography>
           )}

@@ -4,7 +4,13 @@
  */
 import type { ExpenseGroup } from "@/lib/data/expense-columns";
 import { formatDollars } from "@/lib/format";
-import { QUESTION_NAMES, TRAVEL_PARTS, type TravelPart } from "@/lib/validation/answer";
+import {
+  ASKED_GROUPS,
+  MAX_ENTRIES,
+  QUESTION_NAMES,
+  TRAVEL_PARTS,
+  type TravelPart,
+} from "@/lib/validation/answer";
 
 export type QuestionBlock = {
   group: ExpenseGroup;
@@ -16,17 +22,21 @@ export function questionHeading(b: QuestionBlock): string {
   return `${QUESTION_NAMES[b.group]}: ${formatDollars(b.officialCents)}`;
 }
 
+/** Money paid back within a figure: its own entry, counted against the figure. */
+export const REFUND_LINES =
+  "Money paid back can be added as a refund, which is taken off what's explained.";
+
 /** What's asked about one figure, a sentence a line. */
 export function questionLines(b: QuestionBlock): string[] {
   switch (b.group) {
     case "accommodation_wellington":
       return [
-        "Is it owned, rented, a hotel or other? That covers the whole figure.",
-        'Anything else worth knowing is optional, and needed if you answer "other".',
+        "Where did the MP stay in Wellington: a home they own, a place they rent, hotels, or something else? One answer covers the whole figure.",
+        'Anything else worth knowing is optional, and needed if you answer "something else".',
       ];
     case "accommodation_other":
       return [
-        "Up to 5 lines, each with: amount, purpose, number of nights, hotel/rented/owned, where in NZ, and what it was for.",
+        `Up to ${MAX_ENTRIES} expenses, each with: amount, type of work, number of nights, type of stay (own home, rented or hotel), where in NZ, and what it was for in your own words. ${REFUND_LINES}`,
       ];
     case "travel":
       if (b.parts?.length) {
@@ -34,20 +44,22 @@ export function questionLines(b: QuestionBlock): string[] {
           ...b.parts.map(
             (p) =>
               `${TRAVEL_PARTS[p.part]}: ${
-                p.officialCents === 0
-                  ? "nil, so nothing to explain"
-                  : `${formatDollars(p.officialCents)}${
-                      p.vipCents > 0
-                        ? ` (includes ${formatDollars(p.vipCents)} of VIP transport)`
-                        : ""
-                    }`
+                p.officialCents < 0
+                  ? `${notAskedText(p.officialCents)}. ${REFUND_INVITE.replace(/\.$/, "")}`
+                  : p.officialCents === 0
+                    ? notAskedText(0)
+                    : `${formatDollars(p.officialCents)}${
+                        p.vipCents > 0
+                          ? ` (includes ${formatDollars(p.vipCents)} of VIP transport)`
+                          : ""
+                      }`
               }.`,
           ),
-          "Up to 5 lines for each, each with: amount, purpose, number of trips, where, and what it was for.",
+          `Up to ${MAX_ENTRIES} expenses for each, each with: amount, type of work, number of trips, where, and what it was for in your own words. ${REFUND_LINES}`,
         ];
       }
       return [
-        "Up to 5 lines, each with: amount, purpose, number of trips, where (NZ regions or countries), and what it was for.",
+        `Up to ${MAX_ENTRIES} expenses, each with: amount, type of work, number of trips, where (NZ regions or countries), and what it was for in your own words. ${REFUND_LINES}`,
       ];
     default:
       return [];
@@ -57,4 +69,48 @@ export function questionLines(b: QuestionBlock): string[] {
 /** A figure shown but not asked about. */
 export function infoLine(b: QuestionBlock): string {
   return `${QUESTION_NAMES[b.group]}: ${formatDollars(b.officialCents)}. These are official delegations, already published by Parliament, so we don't ask about them.`;
+}
+
+/** A negative figure, in words: Parliament prints one when money is refunded or adjusted. */
+export const NEGATIVE_NOTE = "a refund or adjustment";
+
+/** Why a figure of zero or less isn't asked about. */
+export function notAskedText(cents: number): string {
+  return cents < 0 ? `${formatDollars(cents)}, ${NEGATIVE_NOTE}` : "nil, so nothing to explain";
+}
+
+/** A category's figure that isn't asked about because it's below zero. */
+export type Adjustment = { group: ExpenseGroup; officialCents: number };
+
+/** The asked-about categories with no question this quarter: nil, or below zero. */
+export function notAskedGroups(asked: { group: ExpenseGroup }[], adjustments: Adjustment[] = []) {
+  const missing = ASKED_GROUPS.filter((g) => !asked.some((b) => b.group === g));
+  const negative = adjustments.filter((a) => missing.includes(a.group) && a.officialCents < 0);
+  const nil = missing.filter((g) => !negative.some((a) => a.group === g));
+  return { nil, negative };
+}
+
+/** The line for nil categories, if any. */
+export function nilLine(nil: ExpenseGroup[]): string | null {
+  return nil.length
+    ? `Nil this quarter, so nothing to explain: ${nil.map((g) => QUESTION_NAMES[g]).join(", ")}.`
+    : null;
+}
+
+/** A refund note is optional, and offered with every figure below zero. */
+export const REFUND_INVITE = "Anything worth knowing about this refund is optional.";
+
+/**
+ * The asked-about categories with no question this quarter: nil, or a negative figure (a
+ * refund or adjustment), for the email and the preview. A sentence a line.
+ */
+export function notAskedLines(asked: { group: ExpenseGroup }[], adjustments: Adjustment[] = []) {
+  const { nil, negative } = notAskedGroups(asked, adjustments);
+  const line = nilLine(nil);
+  return [
+    ...(line ? [line] : []),
+    ...negative.map(
+      (a) => `${QUESTION_NAMES[a.group]}: ${notAskedText(a.officialCents)}. ${REFUND_INVITE}`,
+    ),
+  ];
 }

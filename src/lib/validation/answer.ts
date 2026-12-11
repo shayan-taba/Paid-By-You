@@ -15,12 +15,26 @@ export const PURPOSES = {
 } as const;
 export type Purpose = keyof typeof PURPOSES;
 
+/** Where the MP stayed, as shown to readers. */
 export const ARRANGEMENTS = {
-  owned: "Owned",
+  owned: "Own home",
   rented: "Rented",
   hotel: "Hotel",
   other: "Other",
 } as const;
+
+/** The same choices as the form and email ask them, so it's clear what's being asked. */
+export const ARRANGEMENT_CHOICES: Record<keyof typeof ARRANGEMENTS, string> = {
+  owned: "A home the MP owns",
+  rented: "A place the MP rents",
+  hotel: "Hotels",
+  other: "Something else",
+};
+
+/** The Wellington accommodation question, in the form and the email. */
+export const WELLINGTON_QUESTION = "Where did the MP stay in Wellington?";
+export const WELLINGTON_HINT =
+  "The figure is what the Parliamentary Service paid towards it. One answer covers the whole figure.";
 
 export const OUTLIER_REASONS = {
   large_or_remote_electorate: "Large or remote electorate",
@@ -95,71 +109,84 @@ export type ExampleField = { label: string; value: string };
 export const EXAMPLES: Record<string, ExampleField[]> = {
   travel: [
     { label: "Amount", value: "$1,240" },
-    { label: "Purpose", value: "Electorate or constituency work" },
+    { label: "Type of work", value: "Electorate or constituency work" },
     { label: "Trips", value: "6" },
     { label: "Where", value: "Northland" },
-    { label: "What it was for", value: "Flights to Kaitaia for electorate clinics" },
+    { label: "In your own words", value: "Flights to Kaitaia for electorate clinics" },
   ],
   "travel:domestic": [
     { label: "Amount", value: "$1,240" },
-    { label: "Purpose", value: "Electorate or constituency work" },
+    { label: "Type of work", value: "Electorate or constituency work" },
     { label: "Trips", value: "6" },
     { label: "Where", value: "Northland" },
-    { label: "What it was for", value: "Flights to Kaitaia for electorate clinics" },
+    { label: "In your own words", value: "Flights to Kaitaia for electorate clinics" },
   ],
   "travel:international": [
     { label: "Amount", value: "$4,800" },
-    { label: "Purpose", value: "Select committee" },
+    { label: "Type of work", value: "Select committee" },
     { label: "Trips", value: "1" },
     { label: "Where", value: "Australia" },
-    { label: "What it was for", value: "Foreign Affairs Committee visit to Canberra" },
+    { label: "In your own words", value: "Foreign Affairs Committee visit to Canberra" },
   ],
   accommodation_wellington: [
-    { label: "Arrangement", value: "Rented" },
+    { label: "Where they stayed", value: "A place the MP rents" },
     { label: "Anything else", value: "Moved from renting to owning in May" },
   ],
   accommodation_other: [
     { label: "Amount", value: "$860" },
-    { label: "Purpose", value: "Select committee" },
+    { label: "Type of work", value: "Select committee" },
     { label: "Nights", value: "4" },
-    { label: "Stay", value: "Hotel" },
+    { label: "Type of stay", value: "Hotel" },
     { label: "Where", value: "Otago" },
-    { label: "What it was for", value: "Committee hearings in Dunedin" },
+    { label: "In your own words", value: "Committee hearings in Dunedin" },
   ],
 };
 
-export const MAX_ENTRIES = 5;
+export const MAX_ENTRIES = 8;
+
+/** "In your own words" on each line (ADR-017). The database checks the same limit. */
+export const MAX_DETAIL = 400;
 
 const count = z.number().int("Whole numbers only").min(0, "Can't be negative").nullable();
 
 export const entrySchema = z
   .object({
+    // Always zero or more. A refund line is entered as a positive amount and counts against
+    // the figure (ADR-017, change of 11 December 2026).
     amount_cents: z.number().int().min(0, "Can't be negative"),
-    purpose: z.enum(Object.keys(PURPOSES) as [Purpose, ...Purpose[]], "Choose a purpose"),
+    refund: z.boolean().optional(),
+    // Optional on a refund line, required on every other line.
+    purpose: z
+      .enum(Object.keys(PURPOSES) as [Purpose, ...Purpose[]], "Choose a type of work")
+      .optional(),
     trips: count.optional(),
     nights: count.optional(),
     regions: z.string().trim().max(100, "Up to 100 characters").optional(),
-    detail: z.string().trim().max(200, "Up to 200 characters").optional(),
+    detail: z.string().trim().max(MAX_DETAIL, `Up to ${MAX_DETAIL} characters`).optional(),
     arrangement: z.enum(["owned", "rented", "hotel", "other"]).optional(),
     part: z.enum(["domestic", "international"]).optional(),
   })
+  .refine((e) => e.refund || e.purpose, {
+    message: "Choose a type of work",
+    path: ["purpose"],
+  })
   .refine((e) => e.purpose !== "other" || (e.detail ?? "").length > 0, {
-    message: 'Say what it was for when the purpose is "Other"',
+    message: 'Say in your own words what it was for when the type of work is "Other"',
     path: ["detail"],
   });
 
 export const blockSchema = z
   .object({
-    // Up to 5 lines, or 5 for each part of split travel.
+    // Up to MAX_ENTRIES lines, or that many for each part of split travel.
     entries: z
       .array(entrySchema)
-      .max(MAX_ENTRIES * PART_KEYS.length, `Up to ${MAX_ENTRIES} lines`)
+      .max(MAX_ENTRIES * PART_KEYS.length, `Up to ${MAX_ENTRIES} expenses and refunds`)
       .refine(
         (es) =>
           ["", ...PART_KEYS].every(
             (p) => es.filter((e) => (e.part ?? "") === p).length <= MAX_ENTRIES,
           ),
-        `Up to ${MAX_ENTRIES} lines`,
+        `Up to ${MAX_ENTRIES} expenses and refunds`,
       ),
     arrangement: z.enum(["owned", "rented", "hotel", "other"]).optional(),
     arrangement_detail: z.string().trim().max(300, "Up to 300 characters").optional(),
@@ -179,13 +206,29 @@ export const blockSchema = z
     path: ["arrangement_detail"],
   });
 
+/** Characters allowed in a refund note. */
+export const REFUND_NOTE_MAX = 300;
+
 export const answerSchema = z.object({
   blocks: z.record(z.string(), blockSchema).refine((b) => !b[ARRANGEMENT_ONLY]?.entries.length, {
     message: "Wellington accommodation is answered with the arrangement, not lines",
   }),
   family_trips: count.optional(),
   note: z.string().trim().max(500, "Up to 500 characters").optional(),
+  /** Optional words about a figure below zero (a refund or adjustment). Not lines. */
+  refunds: z
+    .array(
+      z.object({
+        group: z.string(),
+        part: z.enum(["domestic", "international"]).optional(),
+        note: z.string().trim().min(1).max(REFUND_NOTE_MAX, `Up to ${REFUND_NOTE_MAX} characters`),
+      }),
+    )
+    .max(6)
+    .optional(),
 });
+
+export type RefundNote = NonNullable<z.infer<typeof answerSchema>["refunds"]>[number];
 
 export type Entry = z.infer<typeof entrySchema>;
 export type BlockAnswer = z.infer<typeof blockSchema>;
@@ -203,12 +246,18 @@ export function tidyAnswer(a: Answer): Answer {
   const blocks: Answer["blocks"] = {};
   for (const [group, b] of Object.entries(a.blocks)) {
     const entries = b.entries.map((e) => {
-      const out: Entry = { amount_cents: e.amount_cents, purpose: e.purpose };
-      if (e.trips != null) out.trips = e.trips;
-      if (e.nights != null) out.nights = e.nights;
-      if (e.regions) out.regions = e.regions;
+      const out: Entry = { amount_cents: e.amount_cents };
+      if (e.purpose) out.purpose = e.purpose;
+      if (e.refund) {
+        // A refund line is an amount, optionally a type of work, and the office's words.
+        out.refund = true;
+      } else {
+        if (e.trips != null) out.trips = e.trips;
+        if (e.nights != null) out.nights = e.nights;
+        if (e.regions) out.regions = e.regions;
+        if (e.arrangement) out.arrangement = e.arrangement;
+      }
       if (e.detail) out.detail = e.detail;
-      if (e.arrangement) out.arrangement = e.arrangement;
       if (e.part) out.part = e.part;
       return out;
     });
@@ -222,6 +271,10 @@ export function tidyAnswer(a: Answer): Answer {
   const out: Answer = { blocks };
   if (a.family_trips != null) out.family_trips = a.family_trips;
   if (a.note) out.note = a.note;
+  const refunds = (a.refunds ?? [])
+    .filter((r) => r.note.trim())
+    .map((r) => ({ group: r.group, ...(r.part ? { part: r.part } : {}), note: r.note.trim() }));
+  if (refunds.length) out.refunds = refunds;
   return out;
 }
 
@@ -232,8 +285,35 @@ export type Official = {
 };
 export type Remainder = { described: number; notDescribed: number; over: number };
 
-const sumLines = (es: Entry[]) =>
-  es.reduce((s, e) => s + (Number.isFinite(e.amount_cents) ? e.amount_cents : 0), 0);
+/** A line's effect on the figure: refunds count against it. */
+export const signedCents = (e: Pick<Entry, "amount_cents" | "refund">): number =>
+  (Number.isFinite(e.amount_cents) ? e.amount_cents : 0) * (e.refund ? -1 : 1);
+
+/** The lines' net total, never below zero: refunds can cancel spending, not go past it. */
+export const sumLines = (es: Pick<Entry, "amount_cents" | "refund">[]) =>
+  Math.max(
+    es.reduce((s, e) => s + signedCents(e), 0),
+    0,
+  );
+
+/**
+ * Each line's share of the explained bar, in line order. Refunds take nothing of their own:
+ * they trim the expenses from the last one back, so the bar shows the net amount explained.
+ */
+export function barParts(es: Pick<Entry, "amount_cents" | "refund">[]): number[] {
+  const out = es.map((e) => (e.refund ? 0 : Math.max(signedCents(e), 0)));
+  let back = es.reduce((s, e) => s + (e.refund ? Math.max(e.amount_cents || 0, 0) : 0), 0);
+  for (let i = out.length - 1; i >= 0 && back > 0; i--) {
+    const take = Math.min(out[i]!, back);
+    out[i] = out[i]! - take;
+    back -= take;
+  }
+  return out;
+}
+
+/** "−$500": a refund line's amount, with a true minus sign. */
+export const refundDollars = (cents: number, format: (c: number) => string) =>
+  `−${format(Math.abs(cents))}`;
 
 /**
  * What each block's official figure leaves undescribed, as the form shows it live and the
@@ -249,16 +329,19 @@ export function remainders(
     const block = a.blocks[b.group];
     const entries = block?.entries ?? [];
     if (b.group === ARRANGEMENT_ONLY) {
-      const d = block?.arrangement ? b.officialCents : 0;
-      out[b.group] = { described: d, notDescribed: b.officialCents - d, over: 0 };
+      const figure = Math.max(b.officialCents, 0);
+      const d = block?.arrangement ? figure : 0;
+      out[b.group] = { described: d, notDescribed: figure - d, over: 0 };
     } else if (b.parts?.length) {
       const parts: Partial<Record<TravelPart, Remainder>> = {};
       for (const p of b.parts) {
         const d = sumLines(entries.filter((e) => e.part === p.part));
+        // A negative part (a net refund or adjustment) has nothing to describe.
+        const figure = Math.max(p.officialCents, 0);
         parts[p.part] = {
           described: d,
-          notDescribed: Math.max(p.officialCents - d, 0),
-          over: Math.max(d - p.officialCents, 0),
+          notDescribed: Math.max(figure - d, 0),
+          over: Math.max(d - figure, 0),
         };
       }
       const all = Object.values(parts);
@@ -270,10 +353,11 @@ export function remainders(
       };
     } else {
       const d = sumLines(entries);
+      const figure = Math.max(b.officialCents, 0);
       out[b.group] = {
         described: d,
-        notDescribed: Math.max(b.officialCents - d, 0),
-        over: Math.max(d - b.officialCents, 0),
+        notDescribed: Math.max(figure - d, 0),
+        over: Math.max(d - figure, 0),
       };
     }
   }

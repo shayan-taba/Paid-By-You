@@ -45,11 +45,14 @@ afterEach(cleanup);
 describe("AnswerForm", () => {
   it("asks Wellington accommodation for the arrangement only, and lists nil figures", () => {
     renderForm();
-    expect(screen.getByRole("group", { name: "Domestic travel, line 1" })).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: /Wellington accommodation, line/ })).toBeNull();
-    expect(screen.getByText("Giving the arrangement describes the whole figure.")).toBeVisible();
+    expect(screen.getByRole("group", { name: "Domestic travel, expense 1" })).toBeInTheDocument();
     expect(
-      screen.getByText("Other accommodation: nil this quarter, so nothing to explain."),
+      screen.queryByRole("group", { name: /Wellington accommodation, (expense|refund)/ }),
+    ).toBeNull();
+    expect(screen.getByText(/One answer covers the whole figure\./)).toBeVisible();
+    expect(screen.getByLabelText("Where did the MP stay in Wellington?")).toBeInTheDocument();
+    expect(
+      screen.getByText("Nil this quarter, so nothing to explain: Other accommodation."),
     ).toBeVisible();
     expect(screen.getByText(/reply to the invitation email to correct it/)).toBeVisible();
   });
@@ -63,19 +66,91 @@ describe("AnswerForm", () => {
     expect(screen.queryByText(/Flights to Kaitaia/)).toBeNull();
   });
 
-  it("calls them lines", () => {
+  it("marks nothing until submit, then clears a field as soon as it's fixed", () => {
     renderForm();
-    expect(screen.getByRole("button", { name: "Add a line" })).toBeInTheDocument();
+    const amount = screen.getAllByLabelText("Amount ($)")[0]!;
+    fireEvent.change(amount, { target: { value: "abc" } });
+    expect(amount).toHaveAttribute("aria-invalid", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Submit and publish" }));
+    expect(amount).toHaveAttribute("aria-invalid", "true");
+    expect(amount).toHaveFocus();
+    expect(screen.getByText(/need(s)? fixing/)).toBeVisible();
+    fireEvent.change(amount, { target: { value: "120" } });
+    expect(amount).toHaveAttribute("aria-invalid", "false");
+    expect(screen.getByLabelText("Type of work")).toBeInTheDocument();
+  });
+
+  it("adds expenses, and refunds as their own quieter choice", () => {
+    renderForm();
+    expect(screen.getByRole("button", { name: "Add an expense" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add a refund" })).toBeInTheDocument();
+  });
+
+  it("takes a refund off what's explained, with a fixed minus sign", () => {
+    renderForm();
+    fireEvent.change(screen.getByLabelText("Amount ($)"), { target: { value: "1000" } });
+    expect(screen.getByText("81% explained")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add a refund" }));
+    const refund = screen.getByRole("group", { name: "Domestic travel, refund 1" });
+    expect(refund).toHaveTextContent("−$");
+    expect(screen.getByLabelText("Type of work (optional)")).toBeInTheDocument();
+    expect(screen.queryAllByLabelText("Number of trips")).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText(/Refund amount/), { target: { value: "200" } });
+    expect(screen.getByText("65% explained")).toBeInTheDocument();
+  });
+
+  it("explains a negative amount typed on an expense", () => {
+    renderForm();
+    fireEvent.change(screen.getByLabelText("Amount ($)"), { target: { value: "-50" } });
+    expect(screen.getByText(/For money paid back, use “Add a refund”/)).toBeInTheDocument();
   });
 
   it("splits travel into its parts, shows nil parts and inter-parliamentary travel without asking", () => {
     renderForm();
     expect(screen.getByRole("heading", { name: "Domestic travel: $1,240" })).toBeInTheDocument();
-    expect(screen.getByText("Nil this quarter, so nothing to explain.")).toBeVisible();
+    expect(screen.getByText("Nil, so nothing to explain.")).toBeVisible();
     expect(
       screen.getByText(/Inter-parliamentary travel: \$4,000\. These are official delegations/),
     ).toBeVisible();
     expect(screen.queryByText(/comparison rule|Main reason/)).toBeNull();
     expect(screen.getByRole("navigation", { name: "Your progress" })).toBeInTheDocument();
+  });
+
+  it("shows negative figures as refunds or adjustments, without asking about them", () => {
+    const negative: Block[] = [
+      {
+        group: "travel",
+        officialCents: 300000,
+        outlier: false,
+        outlierRule: null,
+        parts: [
+          { part: "domestic", officialCents: -200000, vipCents: 0 },
+          { part: "international", officialCents: 500000, vipCents: 0 },
+        ],
+      },
+    ];
+    render(
+      <AnswerForm
+        invitationId="i"
+        blocks={negative}
+        info={[]}
+        adjustments={[{ group: "accommodation_wellington", officialCents: -1980000 }]}
+        parliament
+        initial={initialState(negative)}
+        hasAnswer={false}
+        closesAt={null}
+      />,
+    );
+    expect(screen.getAllByText("A refund or adjustment.")).toHaveLength(2);
+    expect(screen.queryByRole("group", { name: /Domestic travel, (expense|refund)/ })).toBeNull();
+    expect(
+      screen.getByRole("group", { name: "International travel, expense 1" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Wellington accommodation: -$19,800")).toBeVisible();
+    expect(screen.queryByText(/expenses add up to/)).toBeNull();
+    const boxes = screen.getAllByLabelText("Anything worth knowing about this refund? (optional)");
+    expect(boxes).toHaveLength(2);
+    fireEvent.change(boxes[1]!, { target: { value: "Repaid after moving out." } });
+    expect(boxes[1]).toHaveValue("Repaid after moving out.");
   });
 });

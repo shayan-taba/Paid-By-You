@@ -43,6 +43,7 @@ import { FIRST_ROUND } from "../../src/lib/data/public-model";
 import { createScriptClient, describeError } from "../lib/db";
 import { dailyCap, providerName, sendMail, startOfNzDay } from "../../src/lib/mailer";
 import { invitationEmail, reminderEmail, type Block, type Sender } from "./emails";
+import type { Adjustment } from "../../src/lib/validation/questions";
 
 const { values: opts, positionals } = parseArgs({
   allowPositionals: true,
@@ -323,6 +324,7 @@ type Invite = {
   remindedAt: string | null;
   remindAttemptedAt: string | null;
   blocks: Block[];
+  adjustments: Adjustment[];
 };
 
 async function invitationsFor(roundId: string): Promise<Invite[]> {
@@ -334,6 +336,20 @@ async function invitationsFor(roundId: string): Promise<Invite[]> {
     .eq("round_id", roundId)
     .is("revoked_at", null);
   if (error) throw error;
+  // Figures below zero (refunds or adjustments) aren't asked about, but the email says so.
+  const { data: adj, error: aErr } = await db
+    .from("invitation_adjustments")
+    .select("invitation_id, comparison_group, official_cents")
+    .in(
+      "invitation_id",
+      (data ?? []).map((r) => r.id as string),
+    );
+  if (aErr) throw aErr;
+  const adjustments = (adj ?? []) as {
+    invitation_id: string;
+    comparison_group: ExpenseGroup;
+    official_cents: number;
+  }[];
   const order: ExpenseGroup[] = [
     "travel",
     "accommodation_wellington",
@@ -373,6 +389,9 @@ async function invitationsFor(roundId: string): Promise<Invite[]> {
       attemptedAt: r.send_attempted_at,
       remindedAt: r.reminded_at,
       remindAttemptedAt: r.remind_attempted_at,
+      adjustments: adjustments
+        .filter((a) => a.invitation_id === r.id)
+        .map((a) => ({ group: a.comparison_group, officialCents: Number(a.official_cents) })),
       blocks: r.disclosure_blocks
         .map((b) => ({
           group: b.comparison_group,
@@ -516,6 +535,7 @@ async function invite() {
         deadline,
         link,
         blocks: i.blocks,
+        adjustments: i.adjustments,
         firstOfTerm,
       },
       s ?? { name: "(your name)", contact: "(contact address)", siteUrl: "(site)" },
@@ -531,7 +551,8 @@ async function invite() {
   await mkdir(OUT, { recursive: true });
   const previewFile = `${OUT}/${r.id.slice(0, 8)}-invitation-preview.txt`;
   await writeFile(previewFile, `Subject: ${preview.subject}\n\n${preview.text}\n`);
-  console.log(`Preview for ${ready[0]!.slug}: ${previewFile}`);
+  await writeFile(previewFile.replace(/\.txt$/, ".html"), preview.html);
+  console.log(`Preview for ${ready[0]!.slug}: ${previewFile} (and .html)`);
 
   if (opts["test-to"]) {
     await sendMail({
@@ -540,6 +561,7 @@ async function invite() {
       replyTo: s!.contact,
       subject: `[Test] ${preview.subject}`,
       text: preview.text,
+      html: preview.html,
     });
     console.log(`Sent one test email to ${opts["test-to"]}. Nothing was marked as sent.`);
     return;
@@ -611,6 +633,7 @@ async function invite() {
         deadline: realDeadline,
         link: `${s!.siteUrl}/respond/${token}`,
         blocks: i.blocks,
+        adjustments: i.adjustments,
         firstOfTerm,
       },
       s!,
@@ -860,6 +883,24 @@ async function replyTemplate() {
         : {}),
     };
   }
+  // Figures below zero: nothing to describe, but the office may say something (optional).
+  const refunds = [
+    ...i.blocks.flatMap((b) =>
+      (b.parts ?? [])
+        .filter((p) => p.officialCents < 0)
+        .map((p) => ({
+          group: b.group,
+          part: p.part,
+          official: formatDollars(p.officialCents),
+          note: "",
+        })),
+    ),
+    ...i.adjustments.map((a) => ({
+      group: a.group,
+      official: formatDollars(a.officialCents),
+      note: "",
+    })),
+  ];
   const file = `${OUT}/replies/${r.id.slice(0, 8)}-${slug}.json`;
   await mkdir(`${OUT}/replies`, { recursive: true });
   await writeFile(
@@ -872,8 +913,9 @@ async function replyTemplate() {
         note: "",
         ...(r.source === "parliament" ? { family_trips: null } : {}),
         blocks,
+        ...(refunds.length ? { refunds } : {}),
         _help:
-          "kind: answered or declined. purpose: electorate, select_committee, party, parliamentary_other, ministerial (DIA only), other. arrangement (Wellington, and each other-accommodation line): owned, rented, hotel, other; arrangement_detail is needed for other. part (split travel only): domestic or international. Amounts in cents. Delete entries that aren't used.",
+          'kind: answered or declined. purpose: electorate, select_committee, party, parliamentary_other, ministerial (DIA only), other. arrangement (Wellington, and each other-accommodation line): owned, rented, hotel, other; arrangement_detail is needed for other. part (split travel only): domestic or international. Amounts in cents, never negative. For money paid back within a figure, add an entry with "refund": true and the amount as a positive number; its purpose is optional (delete it, or the trips, nights and regions, if not given). Delete entries that aren\'t used. refunds: optional words about a figure below zero (a refund or adjustment), up to 300 characters; leave the note blank if they said nothing.',
       },
       null,
       2,
@@ -898,6 +940,7 @@ async function enter() {
     note?: string;
     family_trips?: number | null;
     blocks?: Record<string, Record<string, unknown> & { entries?: Record<string, unknown>[] }>;
+    refunds?: { group: string; part?: string; note?: string }[];
   };
   const blocks: Record<string, unknown> = {};
   for (const [group, b] of Object.entries(reply.blocks ?? {})) {
@@ -913,6 +956,9 @@ async function enter() {
     note: reply.note || undefined,
     family_trips: reply.family_trips ?? undefined,
     blocks,
+    refunds: (reply.refunds ?? [])
+      .filter((x) => x.note?.trim())
+      .map((x) => ({ group: x.group, ...(x.part ? { part: x.part } : {}), note: x.note!.trim() })),
   };
   const { data, error } = await db.rpc("record_answer", {
     target_invitation: reply.invitation,

@@ -15,6 +15,8 @@ export type Row = {
   arrangement: string;
   /** "domestic" or "international" for split travel, else "". */
   part: string;
+  /** A refund: the amount is typed as a positive number and counts against the figure. */
+  refund?: boolean;
 };
 export type BlockForm = {
   rows: Row[];
@@ -23,9 +25,19 @@ export type BlockForm = {
   outlier_reason: string;
   outlier_detail: string;
 };
-export type FormState = { blocks: Record<string, BlockForm>; family_trips: string; note: string };
+export type FormState = {
+  blocks: Record<string, BlockForm>;
+  family_trips: string;
+  note: string;
+  /** Optional notes on figures below zero, by "group" or "group:part" (see refundKey). */
+  refunds: Record<string, string>;
+};
 
-export const emptyRow = (part = ""): Row => ({
+/** Where a refund note lives in the form: "accommodation_wellington" or "travel:domestic". */
+export const refundKey = (group: string, part?: string | null) =>
+  part ? `${group}:${part}` : group;
+
+export const emptyRow = (part = "", refund = false): Row => ({
   amount: "",
   purpose: "",
   trips: "",
@@ -34,6 +46,7 @@ export const emptyRow = (part = ""): Row => ({
   detail: "",
   arrangement: "",
   part,
+  ...(refund ? { refund: true } : {}),
 });
 
 /** One empty line per part for split travel, else one empty line. */
@@ -58,6 +71,9 @@ export function initialState(blocks: Block[], from?: Answer | FormState | null):
     blocks: {},
     family_trips: str(a?.family_trips),
     note: a?.note ?? "",
+    refunds: Object.fromEntries(
+      (a?.refunds ?? []).map((r) => [refundKey(r.group, r.part), r.note]),
+    ),
   };
   for (const b of blocks) {
     const prev = a?.blocks[b.group];
@@ -66,7 +82,8 @@ export function initialState(blocks: Block[], from?: Answer | FormState | null):
       rows: prev?.entries.length
         ? prev.entries.map((e) => ({
             amount: (e.amount_cents / 100).toFixed(2).replace(/\.00$/, ""),
-            purpose: e.purpose,
+            purpose: e.purpose ?? "",
+            ...(e.refund ? { refund: true } : {}),
             trips: str(e.trips),
             nights: str(e.nights),
             regions: e.regions ?? "",
@@ -86,7 +103,12 @@ export function initialState(blocks: Block[], from?: Answer | FormState | null):
 
 /** A saved draft, filled out to the form's current shape (fields added since it was saved). */
 function fromDraft(blocks: Block[], d: FormState): FormState {
-  const out: FormState = { blocks: {}, family_trips: d.family_trips ?? "", note: d.note ?? "" };
+  const out: FormState = {
+    blocks: {},
+    family_trips: d.family_trips ?? "",
+    note: d.note ?? "",
+    refunds: d.refunds ?? {},
+  };
   for (const b of blocks) {
     const saved = d.blocks?.[b.group];
     out.blocks[b.group] = {
@@ -119,6 +141,23 @@ const int = (s: string) => (s.trim() === "" ? null : Number(s.trim()));
 const isCount = (s: string) => s.trim() === "" || /^\d+$/.test(s.trim());
 const COUNT_ERROR = "A whole number, like 3";
 
+/**
+ * Amounts are typed without a sign. An expense adds to what's explained; a refund (its own
+ * kind of line, shown with a fixed minus sign) counts against it. A figure that is below zero
+ * overall has its own refund box instead.
+ */
+export const NEGATIVE_AMOUNT =
+  "Enter the amount without a minus sign. For money paid back, use “Add a refund”.";
+
+/** "-50", "-$50" or "$-50": typed as a negative amount. */
+export const isNegativeAmount = (s: string): boolean => /^\s*\$?\s*-/.test(s);
+
+/** What's wrong with a typed amount, or null if it reads as dollars. */
+export function amountError(s: string): string | null {
+  if (isNegativeAmount(s)) return NEGATIVE_AMOUNT;
+  return parseDollars(s) == null ? "Enter an amount, like 1,250" : null;
+}
+
 /** Form text to the stored shape. Unreadable amounts are reported rather than guessed. */
 export function toAnswer(f: FormState): { answer: Answer; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
@@ -130,17 +169,24 @@ export function toAnswer(f: FormState): { answer: Answer; errors: Record<string,
       if (!isCount(r.trips)) errors[`blocks.${group}.entries.${i}.trips`] = COUNT_ERROR;
       if (!isCount(r.nights)) errors[`blocks.${group}.entries.${i}.nights`] = COUNT_ERROR;
       const cents = parseDollars(r.amount);
-      if (cents == null)
-        errors[`blocks.${group}.entries.${i}.amount_cents`] = "Enter an amount, like 1,250";
-      if (!r.purpose) errors[`blocks.${group}.entries.${i}.purpose`] = "Choose a purpose";
+      const amountProblem = amountError(r.amount);
+      if (amountProblem) errors[`blocks.${group}.entries.${i}.amount_cents`] = amountProblem;
+      if (!r.purpose && !r.refund)
+        errors[`blocks.${group}.entries.${i}.purpose`] = "Choose a type of work";
+      type Purpose = Answer["blocks"][string]["entries"][number]["purpose"];
       entries.push({
         amount_cents: cents ?? 0,
-        purpose: (r.purpose || "other") as Answer["blocks"][string]["entries"][number]["purpose"],
-        trips: isCount(r.trips) ? int(r.trips) : null,
-        nights: isCount(r.nights) ? int(r.nights) : null,
-        regions: r.regions,
+        // A missing type is already reported above. The stand-in isn't "other", so the box
+        // below isn't also marked as needed for Other when nothing was chosen. A refund's type
+        // of work is optional, so it has no stand-in.
+        ...(r.refund
+          ? { refund: true, ...(r.purpose ? { purpose: r.purpose as Purpose } : {}) }
+          : { purpose: (r.purpose || "electorate") as Purpose }),
+        trips: !r.refund && isCount(r.trips) ? int(r.trips) : null,
+        nights: !r.refund && isCount(r.nights) ? int(r.nights) : null,
+        regions: r.refund ? "" : r.regions,
         detail: r.detail,
-        ...(r.arrangement ? { arrangement: r.arrangement as never } : {}),
+        ...(r.arrangement && !r.refund ? { arrangement: r.arrangement as never } : {}),
         ...(r.part ? { part: r.part as never } : {}),
       });
     });
@@ -153,17 +199,28 @@ export function toAnswer(f: FormState): { answer: Answer; errors: Record<string,
     };
   }
   if (!isCount(f.family_trips)) errors.family_trips = COUNT_ERROR;
+  const refundKeys = Object.keys(f.refunds ?? {}).filter((k) => f.refunds[k]!.trim());
   const answer: Answer = {
     blocks,
     family_trips: isCount(f.family_trips) ? int(f.family_trips) : null,
     note: f.note,
+    ...(refundKeys.length
+      ? {
+          refunds: refundKeys.map((k) => {
+            const [group, part] = k.split(":");
+            return { group: group!, ...(part ? { part: part as never } : {}), note: f.refunds[k]! };
+          }),
+        }
+      : {}),
   };
   const parsed = answerSchema.safeParse(answer);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       // Entry indexes count only filled rows; map them back to the rows on screen.
       const [, group, , filled, field] = issue.path.map(String);
-      if (group && filled !== undefined && field) {
+      if (issue.path[0] === "refunds" && typeof issue.path[1] === "number") {
+        errors[`refunds.${refundKeys[issue.path[1]]}`] ??= issue.message;
+      } else if (group && filled !== undefined && field) {
         const rows = f.blocks[group]!.rows;
         const onScreen = rows.map((r, i) => (isBlank(r) ? -1 : i)).filter((i) => i >= 0)[
           Number(filled)

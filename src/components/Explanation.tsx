@@ -7,6 +7,7 @@ import type { InvitationView } from "@/lib/data/disclosure";
 import {
   coveredByDia,
   FIRST_ROUND,
+  FIRST_ROUND_END,
   quarterKey,
   type QuarterFigures,
 } from "@/lib/data/public-model";
@@ -54,7 +55,7 @@ export function Explanation({
       <>
         <StatusBadge state="not_asked" />
         {q.periodStart < FIRST_ROUND &&
-          ` Questions start with ${formatPeriod(FIRST_ROUND, "2027-03-31")}.`}
+          ` Questions start with ${formatPeriod(FIRST_ROUND, FIRST_ROUND_END)}.`}
       </>
     );
   }

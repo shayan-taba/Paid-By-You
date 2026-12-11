@@ -191,7 +191,8 @@ select throws_ok($$select public.submit_answer(
   (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
   '{"blocks":{"travel":{"entries":[{"amount_cents":1,"purpose":"other"},{"amount_cents":1,"purpose":"other"},
     {"amount_cents":1,"purpose":"other"},{"amount_cents":1,"purpose":"other"},{"amount_cents":1,"purpose":"other"},
-    {"amount_cents":1,"purpose":"other"}]}}}')$$, 'P0001', null, 'at most 5 entries a block');
+    {"amount_cents":1,"purpose":"other"},{"amount_cents":1,"purpose":"other"},{"amount_cents":1,"purpose":"other"},
+    {"amount_cents":1,"purpose":"other"}]}}}')$$, 'P0001', null, 'at most 8 entries a block');
 select throws_ok($$select public.submit_answer(
   (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
   '{"blocks":{"travel":{"entries":[{"amount_cents":1,"purpose":"other"}]}}}')$$, '23514', null,

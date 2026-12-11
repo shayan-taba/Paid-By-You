@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
+import { LinkButton } from "@/components/LinkButton";
 import { StatusLine } from "@/components/disclosure/StatusLine";
 import { TrustPanel } from "@/components/disclosure/TrustPanel";
 import { getInvitation, type InvitationView } from "@/lib/data/disclosure";
@@ -89,19 +90,27 @@ async function OfficeHome() {
             ) : (
               <Typography>No invitations yet.</Typography>
             )}
-            <p className="mt-4 text-[0.9375rem]">
-              {m.role === "mp" ? (
-                <AppLink href={`/office/team/${m.mp_id}`}>Staff who can answer for you</AppLink>
-              ) : (
-                <>You were added by the MP. They can remove your access at any time.</>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              {m.role === "mp" && (
+                <LinkButton
+                  href={`/office/team/${m.mp_id}`}
+                  variant="outlined"
+                  className="min-h-11"
+                >
+                  Staff who can answer for you
+                </LinkButton>
               )}
               {mp && (
-                <>
-                  {" · "}
-                  <AppLink href={`/mps/${mp.slug}`}>Public page</AppLink>
-                </>
+                <LinkButton href={`/mps/${mp.slug}`} variant="outlined" className="min-h-11">
+                  View public page
+                </LinkButton>
               )}
-            </p>
+            </div>
+            {m.role !== "mp" && (
+              <p className="mt-3 mb-0 text-[0.9375rem] text-[#4A525C]">
+                You were added by the MP. They can remove your access at any time.
+              </p>
+            )}
           </section>
         );
       })}

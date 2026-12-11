@@ -1,5 +1,5 @@
 /**
- * Sends one plain-text email through the provider set in EMAIL_PROVIDER (default brevo).
+ * Sends one email, plain text with an optional HTML version, through the provider set in EMAIL_PROVIDER (default brevo).
  * Server-side only. Every provider sends from its own servers, so nothing goes out from my
  * own IP address.
  *
@@ -14,7 +14,15 @@
  */
 import nodemailer from "nodemailer";
 
-export type Mail = { from: string; to: string; replyTo: string; subject: string; text: string };
+export type Mail = {
+  from: string;
+  to: string;
+  replyTo: string;
+  subject: string;
+  text: string;
+  /** Optional HTML version, sent alongside the text (multipart/alternative). */
+  html?: string;
+};
 export type Sent = { id: string | null };
 
 /** "Paid By You <hello@example.nz>" -> { name, email }. */
@@ -43,6 +51,7 @@ export async function sendMail(mail: Mail, fetchImpl: typeof fetch = fetch): Pro
       replyTo: mail.replyTo,
       subject: mail.subject,
       text: mail.text,
+      ...(mail.html ? { html: mail.html } : {}),
     });
     return { id: info.messageId ?? null };
   }
@@ -65,6 +74,7 @@ export async function sendMail(mail: Mail, fetchImpl: typeof fetch = fetch): Pro
       replyTo: mail.replyTo,
       subject: mail.subject,
       text: mail.text,
+      ...(mail.html ? { html: mail.html } : {}),
     });
     return { id: info.messageId ?? null };
   }
@@ -80,6 +90,7 @@ export async function sendMail(mail: Mail, fetchImpl: typeof fetch = fetch): Pro
         replyTo: parseAddress(mail.replyTo),
         subject: mail.subject,
         textContent: mail.text,
+        ...(mail.html ? { htmlContent: mail.html } : {}),
       }),
     });
     if (!res.ok) throw new Error(`Brevo: ${res.status} ${await res.text()}`);
@@ -98,6 +109,7 @@ export async function sendMail(mail: Mail, fetchImpl: typeof fetch = fetch): Pro
         reply_to: mail.replyTo,
         subject: mail.subject,
         text: mail.text,
+        ...(mail.html ? { html: mail.html } : {}),
       }),
     });
     if (!res.ok) throw new Error(`Resend: ${res.status} ${await res.text()}`);

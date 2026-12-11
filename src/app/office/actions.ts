@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { updateTag } from "next/cache";
 import { z } from "zod";
 import { sendMail } from "@/lib/mailer";
+import { safeNext } from "@/lib/safe-next";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { answerSchema, tidyAnswer } from "@/lib/validation/answer";
@@ -200,8 +201,14 @@ export async function removeStaff(mpId: string, userId: string): Promise<ActionR
   return { ok: true, message: "Access removed." };
 }
 
-export async function signOut() {
+/** Signs out, then back to sign-in. "Use a different account" keeps where they were going. */
+export async function signOut(form?: FormData) {
   const db = await createClient();
   await db.auth.signOut();
-  redirect("/office/sign-in");
+  const next = form?.get("next");
+  redirect(
+    typeof next === "string" && next
+      ? `/office/sign-in?next=${encodeURIComponent(safeNext(next))}`
+      : "/office/sign-in",
+  );
 }

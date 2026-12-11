@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { Block } from "@/lib/data/disclosure";
-import { emptyRow, initialState, toAnswer, type FormState } from "./answer-form";
+import {
+  amountError,
+  emptyRow,
+  initialState,
+  isNegativeAmount,
+  NEGATIVE_AMOUNT,
+  toAnswer,
+  type FormState,
+} from "./answer-form";
 
 const blocks: Block[] = [
   { group: "travel", officialCents: 10000, outlier: false, outlierRule: null },
@@ -47,5 +55,49 @@ describe("answer form", () => {
     const f = initialState(blocks, old);
     expect(f.blocks.travel!.rows[0]!.arrangement).toBe("");
     expect(f.blocks.accommodation_wellington!.arrangement_detail).toBe("");
+  });
+
+  it("keeps refund notes apart from lines, and leaves blank ones out", () => {
+    const f = initialState(blocks);
+    f.refunds = {
+      accommodation_other: "Repaid after an audit.",
+      "travel:domestic": "  ",
+    };
+    const { answer, errors } = toAnswer(f);
+    expect(errors).toEqual({});
+    expect(answer.refunds).toEqual([
+      { group: "accommodation_other", note: "Repaid after an audit." },
+    ]);
+    expect(answer.blocks.accommodation_other).toBeUndefined();
+  });
+
+  it("reads refund notes back into the form, and drafts saved before them", () => {
+    const f = initialState(blocks, {
+      blocks: {},
+      refunds: [{ group: "travel", part: "domestic", note: "A cancelled booking." }],
+    });
+    expect(f.refunds).toEqual({ "travel:domestic": "A cancelled booking." });
+    const old = { blocks: {}, family_trips: "", note: "" } as unknown as FormState;
+    expect(initialState(blocks, old).refunds).toEqual({});
+  });
+
+  it("says when a refund note is too long", () => {
+    const f = initialState(blocks);
+    f.refunds = { accommodation_other: "x".repeat(301) };
+    expect(toAnswer(f).errors["refunds.accommodation_other"]).toBe("Up to 300 characters");
+  });
+});
+
+describe("negative line amounts", () => {
+  it("are spotted however they're typed", () => {
+    for (const s of ["-50", " -50", "-$50", "$-50", "$ -1,250"])
+      expect(isNegativeAmount(s)).toBe(true);
+    for (const s of ["50", "$50", "1,250.50", ""]) expect(isNegativeAmount(s)).toBe(false);
+  });
+
+  it("get their own message, not the generic one", () => {
+    expect(amountError("-50")).toBe(NEGATIVE_AMOUNT);
+    expect(amountError("abc")).toBe("Enter an amount, like 1,250");
+    expect(amountError("1,250")).toBeNull();
   });
 });

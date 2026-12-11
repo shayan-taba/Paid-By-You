@@ -3,9 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { publicEnv } from "@/lib/env";
 
 // Refreshes the Supabase session cookie and guards private areas.
-// Public pages are never redirected: only /office (except sign-in) and /admin.
+// Public pages are never redirected: only /office (except sign-in and the terms) and /admin.
 const PRIVATE_PREFIXES = ["/office", "/admin"];
-const PUBLIC_EXCEPTIONS = ["/office/sign-in"];
+const PUBLIC_EXCEPTIONS = ["/office/sign-in", "/office/terms"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });

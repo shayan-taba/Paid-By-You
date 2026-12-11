@@ -132,6 +132,17 @@ export type QuarterFigures = {
   afterLeaving: boolean;
 };
 
+/** Shown wherever a quarter has a figure below zero. Plain fact, no judgement. */
+export const NEGATIVE_FIGURE_NOTE =
+  "A figure below zero is a refund or adjustment, as published by the source.";
+
+/** Whether any of a quarter's figures, by group or by column, is below zero. */
+export function hasNegative(q: Pick<QuarterFigures, "groups" | "columns">): boolean {
+  return (
+    Object.values(q.groups).some((c) => (c ?? 0) < 0) || q.columns.some((c) => c.amountCents < 0)
+  );
+}
+
 /**
  * One entry per source and quarter, newest first. Only the latest published version of a
  * release counts; older versions are corrections that were replaced.
@@ -204,6 +215,7 @@ export function coveredByDia(q: QuarterFigures, all: QuarterFigures[]): boolean 
 
 /** First quarter MPs are asked about: the 55th Parliament's first full quarter (ADR-004). */
 export const FIRST_ROUND = "2027-01-01";
+export const FIRST_ROUND_END = "2027-03-31";
 
 /** A quarter's address on an MP's page: the calendar quarter it ends in, "2026-q3". */
 export function quarterKey(periodEnd: string): string {

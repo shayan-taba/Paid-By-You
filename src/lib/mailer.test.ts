@@ -34,6 +34,26 @@ describe("mailer", () => {
     expect(body.htmlContent).toBeUndefined();
   });
 
+  it("sends the HTML version alongside the text when there is one", async () => {
+    vi.stubEnv("EMAIL_PROVIDER", "brevo");
+    vi.stubEnv("BREVO_API_KEY", "k");
+    const brevo = vi.fn(async () => new Response(JSON.stringify({ messageId: "m2" })));
+    await sendMail({ ...mail, html: "<p>Body</p>" }, brevo as unknown as typeof fetch);
+    const b = JSON.parse(
+      (brevo.mock.calls[0] as unknown as [string, RequestInit])[1].body as string,
+    );
+    expect(b).toMatchObject({ textContent: "Body", htmlContent: "<p>Body</p>" });
+
+    vi.stubEnv("EMAIL_PROVIDER", "resend");
+    vi.stubEnv("RESEND_API_KEY", "k");
+    const resend = vi.fn(async () => new Response(JSON.stringify({ id: "r2" })));
+    await sendMail({ ...mail, html: "<p>Body</p>" }, resend as unknown as typeof fetch);
+    const r = JSON.parse(
+      (resend.mock.calls[0] as unknown as [string, RequestInit])[1].body as string,
+    );
+    expect(r).toMatchObject({ text: "Body", html: "<p>Body</p>" });
+  });
+
   it("sends through Resend's API", async () => {
     vi.stubEnv("EMAIL_PROVIDER", "resend");
     vi.stubEnv("RESEND_API_KEY", "k");
