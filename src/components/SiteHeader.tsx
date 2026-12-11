@@ -13,20 +13,20 @@ const HOW_IT_WORKS = [
 export function SiteHeader() {
   return (
     <header className="border-b border-[#D5D9DE] bg-white">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-baseline justify-between gap-x-8 gap-y-2 px-4 py-4">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-baseline justify-between gap-x-8 gap-y-2 px-4 py-5">
         <AppLink
           href="/"
           underline="none"
           color="text.primary"
-          className="inline-flex items-center gap-2 self-center text-lg font-semibold tracking-tight"
+          className="inline-flex items-center gap-2 self-center text-xl font-semibold tracking-tight"
         >
-          <LogoIcon size={28} />
+          <LogoIcon size={32} />
           <span>
             <LogoWordmark />
           </span>
         </AppLink>
         <nav aria-label="Main">
-          <ul className="flex flex-wrap gap-x-6 gap-y-1 text-[0.9375rem]">
+          <ul className="flex flex-wrap gap-x-6 gap-y-1 text-base">
             <li>
               <AppLink href="/mps" underline="hover" color="text.primary">
                 MPs
@@ -39,7 +39,7 @@ export function SiteHeader() {
                 color="text.primary"
                 className="inline-flex items-center gap-1.5"
               >
-                <DisclosureIcon size={18} className="text-[#5B3A84]" />
+                <DisclosureIcon size={20} className="text-[#5B3A84]" />
                 Who answered
               </AppLink>
             </li>

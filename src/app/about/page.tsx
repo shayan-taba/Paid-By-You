@@ -12,7 +12,7 @@ import { NotDescribed } from "@/components/disclosure/NotDescribed";
 import { StatusBadge } from "@/components/disclosure/StatusBadge";
 import { VOICE_SHADES, type DisclosureState, type Glyph } from "@/components/disclosure/identity";
 import { formatDollars } from "@/lib/format";
-import { sourceCodeUrl } from "@/lib/source-url";
+import { donateUrl, sourceCodeUrl } from "@/lib/source-url";
 import { pageMeta } from "@/lib/seo/meta";
 
 export const metadata: Metadata = pageMeta({
@@ -32,6 +32,7 @@ const SECTIONS = [
   ["offices", "For MPs' offices"],
   ["privacy", "Privacy and what we keep"],
   ["who", "Who runs it"],
+  ["funding", "How it's funded"],
 ] as const;
 
 const TIMELINE: { when: string; title: string; text: string; glyph?: Glyph }[] = [
@@ -116,6 +117,7 @@ const EXAMPLE = {
 export default function HowItWorksPage() {
   const contact = process.env.DISCLOSURE_CONTACT;
   const source = sourceCodeUrl();
+  const donate = donateUrl();
   const described = EXAMPLE.lines.reduce((s, l) => s + l.cents, 0);
   return (
     <div className="flex flex-col gap-14">
@@ -124,9 +126,10 @@ export default function HowItWorksPage() {
           How it works
         </Typography>
         <Typography className="mb-6 text-[1.125rem]">
-          Official expense figures are totals with no context. Each quarter, Paid By You asks every
-          sitting MP to explain their own figures, and publishes the answers beside them, in the
-          office&apos;s own words. Offices can answer or decline, and each page shows which. The
+          Parliament publishes each MP&apos;s spending only as quarterly totals in a few categories,
+          with no itemised details or explanation. Each quarter, Paid By You asks every sitting
+          MP&apos;s office to explain its own figures, and publishes the explanation beside them, in
+          the office&apos;s own words. Offices can answer or decline, and each page shows which. The
           site is independent of Parliament, every party and every MP.
         </Typography>
         <nav aria-label="On this page">
@@ -373,8 +376,10 @@ export default function HowItWorksPage() {
           Who runs it
         </Typography>
         <Typography className="mb-3">
-          Paid By You is run independently. It isn&apos;t connected to Parliament, the Parliamentary
-          Service, any party or any MP, and it doesn&apos;t take sides.
+          Paid By You is built and run by Shayan Ardekani, a New Zealander and university student.
+          It&apos;s an independent, nonpartisan project to make MPs&apos; expenses easier to find
+          and understand. It isn&apos;t connected to Parliament, the Parliamentary Service, any
+          party or any MP, and it doesn&apos;t take sides.
         </Typography>
         <Typography>
           {contact && (
@@ -392,6 +397,23 @@ export default function HowItWorksPage() {
           )}
           . Reusing it needs permission.
         </Typography>
+      </section>
+
+      <section id="funding" aria-labelledby="funding-heading" className="max-w-3xl scroll-mt-6">
+        <Typography variant="h2" id="funding-heading" gutterBottom>
+          How it&apos;s funded
+        </Typography>
+        <Typography className="mb-3">
+          Running the site costs money for hosting, email and the domain. I pay for it myself
+          {donate ? ", and donations help cover the costs" : ""}. Paid By You takes no money from
+          political parties, MPs or their staff.
+        </Typography>
+        {donate && (
+          <Typography>
+            Donations don&apos;t affect what the site shows, who is asked, or how answers appear. If
+            you find it useful, you can <ExternalLink href={donate}>buy me a coffee</ExternalLink>.
+          </Typography>
+        )}
       </section>
     </div>
   );

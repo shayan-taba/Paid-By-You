@@ -1,6 +1,6 @@
 # Paid By You
 
-What New Zealand MPs spend, and what they say about it. Official expense figures from Parliamentary Service releases, with voluntary answers from MPs' offices shown beside them.
+What New Zealand MPs spend, and what they say about it. Parliament publishes each MP's spending only as quarterly totals in a few categories, with no itemised details or explanation. This site shows those official figures as published, with voluntary explanations from MPs' offices beside them.
 
 - Why and for whom: [charter](docs/)
 - Decisions and their reasons: [decision log](docs/)

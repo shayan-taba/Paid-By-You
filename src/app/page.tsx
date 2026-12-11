@@ -45,8 +45,9 @@ async function HomeContent() {
           What MPs spend, and what they say about it
         </Typography>
         <Typography className="mb-6 text-[1.125rem]">
-          Official expense figures are totals with no context. Each quarter, Paid By You asks every
-          MP to explain their own figures, and publishes the answers beside them.
+          Parliament publishes each MP&apos;s spending only as quarterly totals in a few categories,
+          with no itemised details or explanation. Paid By You asks every MP&apos;s office to
+          explain its own figures each quarter, and publishes the explanation beside them.
         </Typography>
         <div className="flex flex-wrap gap-3">
           <LinkButton href="/mps" variant="contained" className="min-h-11">
@@ -160,7 +161,7 @@ export const metadata: Metadata = pageMeta({
   title: "Paid By You: what New Zealand MPs spend, and what they say about it",
   absoluteTitle: true,
   description:
-    "Every New Zealand MP's travel and accommodation expenses as officially published, with each office's own explanation of its figures.",
+    "Parliament publishes New Zealand MPs' expenses only as quarterly totals. See every MP's official figures, with their office's own explanation beside them.",
   path: "/",
 });
 
