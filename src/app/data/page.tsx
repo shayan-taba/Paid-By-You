@@ -258,10 +258,7 @@ export default function DataPage() {
             Parliamentary Service and DIA figures cover different things (DIA&apos;s include spouse
             and staff costs and exclude GST), so never add them together.
           </li>
-          <li>
-            Explanations are the offices&apos; own words, published as given. Answering is
-            voluntary.
-          </li>
+          <li>Explanations are the offices&apos; own words, published as given.</li>
           <li>
             When a release is corrected, its new version replaces the old one and{" "}
             <code>data_version</code> goes up. Each change is listed on the{" "}

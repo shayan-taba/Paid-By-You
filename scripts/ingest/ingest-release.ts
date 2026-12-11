@@ -220,7 +220,21 @@ async function importOne(xlsx: string, o: Options): Promise<string> {
     .eq("xlsx_sha256", sha256(xlsxBytes))
     .maybeSingle();
   if (exErr) throw exErr;
+  // A release saved without its figures (an earlier run stopped between saving the release
+  // and saving its lines) is filled in now, keeping its id, rather than skipped for good.
+  let refill: { id: string; version: number } | null = null;
   if (existing) {
+    const { count, error: cErr } = await db
+      .from("expense_lines")
+      .select("id", { count: "exact", head: true })
+      .eq("release_id", existing.id);
+    if (cErr) throw cErr;
+    if (!count) {
+      refill = { id: existing.id as string, version: existing.version as number };
+      console.log(`version ${existing.version} was saved without its figures; saving them now`);
+    }
+  }
+  if (existing && !refill) {
     const fill = {
       ...(!existing.xlsx_url && xlsxUrl ? { xlsx_url: xlsxUrl } : {}),
       ...(!existing.pdf_url && pdfUrl ? { pdf_url: pdfUrl } : {}),
@@ -429,6 +443,54 @@ async function importOne(xlsx: string, o: Options): Promise<string> {
     }
   }
 
+  // Two rows of one file matched to the same MP: a name or cost centre attached to the wrong
+  // MP, or one person printed twice. Held for review with the rows named, never saved as is.
+  const byMp = new Map<string, typeof matched>();
+  for (const m of matched) byMp.set(m.mpId, [...(byMp.get(m.mpId) ?? []), m]);
+  const doubled = [...byMp].filter(([, ms]) => ms.length > 1);
+  if (doubled.length) {
+    const { data: who, error: wErr } = await db
+      .from("mps")
+      .select("id, slug")
+      .in(
+        "id",
+        doubled.map(([id]) => id),
+      );
+    if (wErr) throw wErr;
+    const slug = new Map((who ?? []).map((m) => [m.id as string, m.slug as string]));
+    const lines = doubled.map(
+      ([id, ms]) =>
+        `${slug.get(id) ?? id}: ` +
+        ms.map((m) => `row ${m.row.rowNumber} "${m.row.reportedName}" (by ${m.via})`).join(", "),
+    );
+    const key = `release_duplicate_mp:${source}:${from}:${to}:${sha256(xlsxBytes)}`;
+    const d = (await pendingDecisions(db, ["release_warning"])).get(key);
+    if (d?.status === "rejected")
+      throw new Error("The rows matched to one MP were rejected in review.");
+    if (d?.status !== "accepted") {
+      for (const l of lines) console.warn(`two rows, one MP: ${l}`);
+      await raiseReviewItems(db, [
+        {
+          kind: "release_warning",
+          source: "release",
+          batch,
+          dedupeKey: key,
+          title: `${source} ${from} to ${to}: ${doubled.length} MP(s) matched by more than one row`,
+          detail:
+            lines.join("\n") +
+            "\n\nIf the rows are different people, a name or cost centre is attached to the wrong " +
+            "MP: tell me rather than accepting. Accept only if they're the same person printed " +
+            "twice; their figures are then added together.",
+        },
+      ]);
+      throw new Error(
+        `${doubled.length} MP(s) matched by more than one row. They're in the review queue: ` +
+          `pnpm review list --batch "${batch}".`,
+      );
+    }
+    decided.push(d.id);
+  }
+
   // Expenses belong to an MP and a quarter; which Parliament(s) a figure relates to comes
   // from the MP's terms that overlap the quarter (expense_line_parliaments). Uses the same
   // effective end dates as that view, so an open 53rd Parliament term counts only up to the
@@ -511,50 +573,88 @@ async function importOne(xlsx: string, o: Options): Promise<string> {
   }
 
   // New version for this period; corrections supersede the previous version.
-  const { data: previous } = await db
-    .from("releases")
-    .select("id, version")
-    .eq("source", source)
-    .eq("period_start", from)
-    .eq("period_end", to)
-    .order("version", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const { data: previous } = refill
+    ? { data: null }
+    : await db
+        .from("releases")
+        .select("id, version")
+        .eq("source", source)
+        .eq("period_start", from)
+        .eq("period_end", to)
+        .order("version", { ascending: false })
+        .limit(1)
+        .maybeSingle();
 
-  const { data: release, error: relErr } = await db
-    .from("releases")
-    .insert({
-      source,
-      title: parsed.title,
-      columns: parsed.columns.map((c) => c.label),
-      period_start: from,
-      period_end: to,
-      version: (previous?.version ?? 0) + 1,
-      supersedes: previous?.id ?? null,
-      xlsx_url: xlsxUrl ?? null,
-      xlsx_sha256: sha256(xlsxBytes),
-      pdf_url: pdfUrl ?? null,
-      pdf_sha256: pdfBytes ? sha256(pdfBytes) : null,
-      footnotes: parsed.footnotes,
-    })
-    .select("id")
-    .single();
+  const { data: release, error: relErr } = refill
+    ? { data: { id: refill.id }, error: null }
+    : await db
+        .from("releases")
+        .insert({
+          source,
+          title: parsed.title,
+          columns: parsed.columns.map((c) => c.label),
+          period_start: from,
+          period_end: to,
+          version: (previous?.version ?? 0) + 1,
+          supersedes: previous?.id ?? null,
+          xlsx_url: xlsxUrl ?? null,
+          xlsx_sha256: sha256(xlsxBytes),
+          pdf_url: pdfUrl ?? null,
+          pdf_sha256: pdfBytes ? sha256(pdfBytes) : null,
+          footnotes: parsed.footnotes,
+        })
+        .select("id")
+        .single();
   if (relErr) throw relErr;
 
-  const lines = matched.flatMap(({ row, mpId }) =>
-    amountCols.map((c) => ({
-      release_id: release.id,
-      mp_id: mpId,
-      column_id: columnId.get(`${source}|${c.label}`)!,
-      amount_cents: row.amountsCents[c.label] ?? 0,
-      reported_party: row.party,
-      reported_name: row.reportedName,
-      footnotes: row.footnotes,
-      source_row: row.rowNumber,
-    })),
-  );
+  // One line per MP and column; rows accepted in review as one person printed twice are added.
+  const byKey = new Map<
+    string,
+    {
+      release_id: string;
+      mp_id: string;
+      column_id: number;
+      amount_cents: number;
+      reported_party: string;
+      reported_name: string;
+      footnotes: string[];
+      source_row: number;
+    }
+  >();
+  for (const { row, mpId } of matched) {
+    for (const c of amountCols) {
+      const columnIdFor = columnId.get(`${source}|${c.label}`)!;
+      const key = `${mpId}|${columnIdFor}`;
+      const amount = row.amountsCents[c.label] ?? 0;
+      const had = byKey.get(key);
+      if (had) {
+        had.amount_cents += amount;
+        had.footnotes = [...new Set([...had.footnotes, ...row.footnotes])];
+        continue;
+      }
+      byKey.set(key, {
+        release_id: release.id as string,
+        mp_id: mpId,
+        column_id: columnIdFor,
+        amount_cents: amount,
+        reported_party: row.party,
+        reported_name: row.reportedName,
+        footnotes: row.footnotes,
+        source_row: row.rowNumber,
+      });
+    }
+  }
+  const lines = [...byKey.values()];
+  if (!lines.length) throw new Error("No figures to save: no rows matched an MP.");
   const { error: lineErr } = await db.from("expense_lines").insert(lines);
-  if (lineErr) throw lineErr;
+  if (lineErr) {
+    // Don't leave a release with no figures behind: a re-run would skip it as already imported.
+    if (!refill) {
+      const { error: delErr } = await db.from("releases").delete().eq("id", release.id);
+      if (delErr) console.warn(`couldn't remove the empty release: ${describeError(delErr)}`);
+    }
+    throw new Error(`Saving the figures failed, so nothing was saved: ${describeError(lineErr)}`);
+  }
 
   // Remember every name variant and cost centre seen, so the next quarter matches without help.
   const known = new Set(
@@ -579,7 +679,9 @@ async function importOne(xlsx: string, o: Options): Promise<string> {
   await markApplied(db, decided);
 
   return (
-    `saved unpublished as version ${(previous?.version ?? 0) + 1}: ${lines.length} figures, ` +
+    (refill
+      ? `filled in version ${refill.version}: ${lines.length} figures, `
+      : `saved unpublished as version ${(previous?.version ?? 0) + 1}: ${lines.length} figures, `) +
     `${learned.length} new name variants${xlsxUrl ? "" : ", no source link yet"}`
   );
 }

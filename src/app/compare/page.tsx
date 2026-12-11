@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
 import { DownloadLinks } from "@/components/DownloadLinks";
@@ -170,6 +171,7 @@ function SourceBlock({
         Compared with {peerLine}.
       </Typography>
       <Legend />
+      <SourceLinks columns={columns} source={source} />
       <div className="grid gap-4 lg:grid-cols-2">
         {groups.map((g) => (
           <CompareCategory
@@ -182,6 +184,30 @@ function SourceBlock({
         ))}
       </div>
     </section>
+  );
+}
+
+/** Every figure traces to the official file it came from (charter P2). */
+function SourceLinks({ columns, source }: { columns: CompareColumn[]; source: ExpenseSource }) {
+  const files = new Map<string, { url: string; version: number }>();
+  for (const c of columns) {
+    const q = c.bySource[source]?.q;
+    if (q?.xlsxUrl) files.set(q.xlsxUrl, { url: q.xlsxUrl, version: q.version });
+  }
+  if (!files.size) return null;
+  return (
+    <p className="mt-0 mb-4 text-[0.875rem]">
+      {[...files.values()].map((f, i) => (
+        <span key={f.url}>
+          {i > 0 && " · "}
+          <Link href={f.url}>
+            Official spreadsheet{f.version > 1 ? ` (corrected, version ${f.version})` : ""}
+          </Link>
+        </span>
+      ))}
+      {" · "}
+      Each MP&apos;s name opens their page, with every column as published.
+    </p>
   );
 }
 

@@ -51,6 +51,16 @@ async function load(): Promise<Release[]> {
 async function list() {
   const releases = await load();
   if (!releases.length) return console.log("No releases imported yet.");
+  const counts = await Promise.all(
+    releases.map((r) =>
+      db
+        .from("expense_lines")
+        .select("id", { count: "exact", head: true })
+        .eq("release_id", r.id)
+        .then(({ count }) => [r.id, count ?? 0] as const),
+    ),
+  );
+  const figures = new Map(counts);
   for (const r of releases) {
     const state = r.published_at
       ? `published ${r.published_at.slice(0, 10)}`
@@ -58,7 +68,8 @@ async function list() {
         ? "unpublished"
         : "unpublished, needs its link";
     console.log(
-      `${r.id.slice(0, 8)}  ${r.source.padEnd(10)}  ${r.period_start} to ${r.period_end}  v${r.version}  ${state}`,
+      `${r.id.slice(0, 8)}  ${r.source.padEnd(10)}  ${r.period_start} to ${r.period_end}  v${r.version}  ${state}` +
+        (figures.get(r.id) ? "" : "  NO FIGURES: re-run its ingest"),
     );
   }
   const waiting = releases.filter((r) => !r.published_at);
@@ -83,7 +94,19 @@ async function publish() {
     throw new Error("Give release ids (see pnpm releases) or --all");
   }
   const noLink = wanted.filter((r) => !r.xlsx_url && !r.published_at);
-  let ready = wanted.filter((r) => r.xlsx_url && !r.published_at);
+  // A release with no figures is never published (the database refuses it too).
+  const { data: withLines, error: wErr } = await db
+    .from("expense_lines")
+    .select("release_id")
+    .in(
+      "release_id",
+      wanted.map((r) => r.id),
+    )
+    .limit(100000);
+  if (wErr) throw wErr;
+  const hasLines = new Set((withLines ?? []).map((l) => l.release_id as string));
+  const empty = wanted.filter((r) => !hasLines.has(r.id) && !r.published_at);
+  let ready = wanted.filter((r) => r.xlsx_url && !r.published_at && hasLines.has(r.id));
   // A corrected version needs its reason logged first (the database checks this too).
   const corrections = ready.filter((r) => r.supersedes);
   const reason = opts.reason?.trim();
@@ -112,6 +135,11 @@ async function publish() {
     if (error) throw error;
   }
   console.log(`${ready.length} published.`);
+  if (empty.length) {
+    console.log(`${empty.length} not published because they have no figures saved:`);
+    for (const r of empty) console.log(`  ${r.source} ${r.period_start} to ${r.period_end}`);
+    console.log("  Re-run pnpm ingest --dir <folder> --commit to save them, then publish.");
+  }
   if (noLink.length) {
     console.log(`${noLink.length} not published because they have no source link yet:`);
     for (const r of noLink) console.log(`  ${r.source} ${r.period_start} to ${r.period_end}`);

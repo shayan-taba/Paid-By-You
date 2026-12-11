@@ -263,7 +263,7 @@ function Explained({ entries, official, r }: { entries: Entry[]; official: numbe
                 <p className="m-0 flex flex-wrap items-baseline justify-between gap-x-4">
                   <span className="font-semibold">
                     {e.refund
-                      ? `Refund${e.purpose ? `: ${PURPOSES[e.purpose]}` : ""}`
+                      ? `Refund or adjustment${e.purpose ? `: ${PURPOSES[e.purpose]}` : ""}`
                       : PURPOSES[e.purpose!]}
                   </span>
                   <span className="font-semibold tabular-nums">

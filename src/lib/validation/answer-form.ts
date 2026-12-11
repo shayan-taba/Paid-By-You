@@ -147,7 +147,7 @@ const COUNT_ERROR = "A whole number, like 3";
  * overall has its own refund box instead.
  */
 export const NEGATIVE_AMOUNT =
-  "Enter the amount without a minus sign. For money paid back, use “Add a refund”.";
+  "Enter the amount without a minus sign. For money paid back or corrected, use “Add a refund or adjustment”.";
 
 /** "-50", "-$50" or "$-50": typed as a negative amount. */
 export const isNegativeAmount = (s: string): boolean => /^\s*\$?\s*-/.test(s);

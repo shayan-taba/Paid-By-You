@@ -18,7 +18,7 @@ async function signedInAccount(): Promise<SignedInAccount | null> {
 
   const { data: memberships } = await db
     .from("office_members")
-    .select("mp_id, role, display_name")
+    .select("mp_id, role")
     .eq("user_id", data.claims.sub)
     .is("revoked_at", null);
   const mpIds = (memberships ?? []).map((m) => m.mp_id as string);
@@ -28,11 +28,9 @@ async function signedInAccount(): Promise<SignedInAccount | null> {
   const mpName = (id: unknown): string | null =>
     (mps?.find((x) => x.id === id)?.full_name as string | undefined) ?? null;
 
-  // The MP's own name for the MP; the name the MP gave for staff.
+  // The MP's own name for the MP. Staff are shown by their address (no names are kept).
   const self = memberships?.find((m) => m.role === "mp");
-  const name =
-    (self ? mpName(self.mp_id) : null) ??
-    ((memberships?.find((m) => m.display_name)?.display_name as string | undefined) || null);
+  const name = self ? mpName(self.mp_id) : null;
   return {
     name,
     email: String(data.claims.email ?? ""),

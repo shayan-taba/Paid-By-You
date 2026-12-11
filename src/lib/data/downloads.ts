@@ -3,6 +3,7 @@
  * reads and the same model functions as the pages; this file only fetches and responds.
  */
 import { toCsv, type CsvColumn } from "@/lib/csv";
+import { getComparisons } from "@/lib/data/compare";
 import { getAllInvitations } from "@/lib/data/disclosure";
 import {
   COLUMN_COLUMNS,
@@ -22,9 +23,18 @@ import { getAllSpending } from "@/lib/data/public-data";
 
 /** Every MP with published figures, with the invitations they've been sent. */
 export async function getDownloadData(): Promise<MpData[]> {
-  const [spending, invitations] = await Promise.all([getAllSpending(), getAllInvitations()]);
+  const [spending, invitations, comparisons] = await Promise.all([
+    getAllSpending(),
+    getAllInvitations(),
+    getComparisons(),
+  ]);
   const byMp = Map.groupBy(invitations, (i) => i.mpId);
-  return spending.map((s) => ({ ...s, invitations: byMp.get(s.mp.id) ?? [] }));
+  const cmpByMp = Map.groupBy(comparisons, (c) => c.mp_id);
+  return spending.map((s) => ({
+    ...s,
+    invitations: byMp.get(s.mp.id) ?? [],
+    comparisons: cmpByMp.get(s.mp.id) ?? [],
+  }));
 }
 
 const BUILDERS: {

@@ -18,7 +18,7 @@
  *   pnpm disclosure reply-template <round> <slug>           JSON to fill in from an emailed reply
  *   pnpm disclosure enter <file> --sender-check passed      or --sender-check confirmed
  *   pnpm disclosure withdraw <round> <slug> --reason "..."
- *   pnpm disclosure delegate add <slug> <address> --name "..."
+ *   pnpm disclosure delegate add <slug> <address>
  *   pnpm disclosure delegate remove <slug> <address>
  *   pnpm disclosure release <round> <slug> [--was-sent]   after a run stopped mid-send
  *   pnpm disclosure reset-test <round>                      local test rounds only: unsend, to send again
@@ -54,7 +54,6 @@ const { values: opts, positionals } = parseArgs({
     "test-to": { type: "string" },
     "sender-check": { type: "string" },
     reason: { type: "string" },
-    name: { type: "string" },
     "was-sent": { type: "boolean", default: false },
     "test-round": { type: "boolean", default: false },
     only: { type: "string" },
@@ -200,14 +199,46 @@ async function prepare() {
       `${isTestRound(release) ? " (test round: sends only to Mailpit locally)" : ""}.`,
   );
 
+  // A release with no figures above zero can't make a round: stop and say so, rather than
+  // inviting nobody and blaming ministers.
+  const { count: withFigures, error: fErr } = await db
+    .from("expense_lines")
+    .select("id", { count: "exact", head: true })
+    .eq("release_id", release.id)
+    .gt("amount_cents", 0);
+  if (fErr) throw fErr;
+  if (!withFigures) {
+    throw new Error(
+      `${formatPeriod(release.period_start, release.period_end)} version ${release.version} has ` +
+        "no figures above zero saved, so nobody can be asked. Check the release with " +
+        "`pnpm releases` and re-import its file if it's empty.",
+    );
+  }
+
   const { data: existing } = await db
     .from("disclosure_rounds")
-    .select("id")
+    .select("id, release_id, invited_at")
     .eq("source", source)
     .eq("period_start", release.period_start)
     .eq("period_end", release.period_end)
     .maybeSingle();
   let id = existing?.id as string | undefined;
+  // A round made earlier for this quarter may point at an older version of the release.
+  // Until it's sent, move it to the version being used now.
+  if (id && existing?.release_id !== release.id) {
+    if (existing?.invited_at) {
+      throw new Error(
+        `Round ${id.slice(0, 8)} for this quarter was sent using another version of the release; ` +
+          "its questions can't change.",
+      );
+    }
+    const { error: mvErr } = await db
+      .from("disclosure_rounds")
+      .update({ release_id: release.id })
+      .eq("id", id);
+    if (mvErr) throw mvErr;
+    console.log(`Round ${id.slice(0, 8)} now uses version ${release.version}.`);
+  }
   if (!id) {
     const { data, error: insErr } = await db
       .from("disclosure_rounds")
@@ -229,7 +260,7 @@ async function prepare() {
   const outliers = invites.flatMap((i) => i.blocks.filter((b) => b.outlier).map(() => i.slug));
   const noEmail = invites.filter((i) => !i.email);
   console.log(
-    `Round ${id.slice(0, 8)}: ${invites.length} MPs invited, ${outliers.length} figures flagged by the comparison rule (for the quarter report; offices aren't asked about them).`,
+    `Round ${id.slice(0, 8)}: ${invites.length} MPs invited, ${outliers.length} figures flagged by the comparison rule (shown on the compare page; offices aren't asked about them).`,
   );
   if (noEmail.length) {
     console.log(`${noEmail.length} have no official address yet (pnpm disclosure emails).`);
@@ -263,6 +294,25 @@ async function prepare() {
  * (ADR-004), so MPs who have left are expected here. A flagged term, or a sitting MP with no
  * open term, needs checking before the round is sent.
  */
+/** MPs with a DIA figure that isn't nil in a published DIA release overlapping the period. */
+async function ministersDuring(mpIds: string[], period: { start: string; end: string }) {
+  const found = new Set<string>();
+  for (let i = 0; i < mpIds.length; i += 100) {
+    const { data, error } = await db
+      .from("expense_lines")
+      .select("mp_id, releases!inner(source, period_start, period_end, published_at)")
+      .in("mp_id", mpIds.slice(i, i + 100))
+      .neq("amount_cents", 0)
+      .eq("releases.source", "executive")
+      .not("releases.published_at", "is", null)
+      .lte("releases.period_start", period.end)
+      .gte("releases.period_end", period.start);
+    if (error) throw error;
+    for (const l of data ?? []) found.add(l.mp_id as string);
+  }
+  return found;
+}
+
 async function reportNotAsked(
   releaseId: string,
   source: ExpenseSource,
@@ -278,31 +328,56 @@ async function reportNotAsked(
   if (error) throw error;
   const invited = new Set(invites.map((i) => i.mpId));
   const spent = new Set(totals.map((t) => t.mp_id as string));
-  const missing = [...spent].filter((m) => !invited.has(m));
 
-  // Sitting MPs with nothing to ask about in this release: mostly ministers, whose travel and
-  // accommodation DIA pays. In v1 they aren't asked about their DIA figures (ADR-016).
+  // Sitting MPs who weren't invited, each with the reason: a minister during the quarter
+  // (ADR-016), not in Parliament yet (elected later), or in Parliament with no figure above
+  // zero in the groups offices are asked about.
   const { data: sitting, error: sErr } = await db
     .from("mp_terms")
     .select("mp_id")
     .is("ended_on", null)
     .in("status", ["sworn_in", "elected"]);
   if (sErr) throw sErr;
-  const sittingIds = new Set(sitting.map((t) => t.mp_id as string));
-  const nothingIds = [...sittingIds].filter((m) => !spent.has(m));
-  const { data: nothingMps, error: nErr } = nothingIds.length
-    ? await db.from("mps").select("id, slug").in("id", nothingIds)
-    : { data: [], error: null };
-  if (nErr) throw nErr;
-  const nothing = (nothingMps ?? []).map((m) => m.slug as string);
-  if (nothing.length) {
-    const who =
-      source === "parliament"
-        ? "mostly ministers, whose costs DIA pays (not asked in v1, ADR-016), and MPs who weren't in Parliament yet"
-        : "MPs who weren't ministers that quarter";
-    console.log(`${nothing.length} sitting MPs have nothing to ask about in this release: ${who}.`);
-    console.log(`  ${nothing.sort().join(", ")}`);
+  const sittingIds = [...new Set(sitting.map((t) => t.mp_id as string))];
+  const ministers = await ministersDuring([...new Set([...sittingIds, ...spent])], period);
+  const notInvited = sittingIds.filter((m) => !invited.has(m));
+  if (notInvited.length) {
+    const [{ data: who, error: wErr }, { data: during, error: dErr }] = await Promise.all([
+      db.from("mps").select("id, slug").in("id", notInvited),
+      db
+        .from("mp_terms")
+        .select("mp_id")
+        .in("mp_id", notInvited)
+        .lte("started_on", period.end)
+        .or(`ended_on.is.null,ended_on.gte.${period.start}`),
+    ]);
+    if (wErr) throw wErr;
+    if (dErr) throw dErr;
+    const served = new Set((during ?? []).map((t) => t.mp_id as string));
+    const reasons = new Map<string, string[]>();
+    for (const m of who ?? []) {
+      const why = ministers.has(m.id as string)
+        ? "a minister during the quarter (not asked about it, ADR-016)"
+        : !served.has(m.id as string)
+          ? "not in Parliament during the quarter (elected later)"
+          : spent.has(m.id as string)
+            ? "only figures offices aren't asked about"
+            : "no figures above zero in this release";
+      reasons.set(why, [...(reasons.get(why) ?? []), m.slug as string]);
+    }
+    console.log(`${notInvited.length} sitting MPs weren't invited:`);
+    for (const [why, slugs] of [...reasons].sort((a, b) => b[1].length - a[1].length)) {
+      console.log(`  ${slugs.length} ${why}: ${slugs.sort().join(", ")}`);
+    }
+    const odd = reasons.get("no figures above zero in this release")?.length ?? 0;
+    if (odd > 10) {
+      console.log(
+        `  ${odd} MPs who sat in the quarter have no figures in this release, which is unusual. ` +
+          "Check the release with `pnpm releases` before sending.",
+      );
+    }
   }
+  const missing = [...spent].filter((m) => !invited.has(m) && !sittingIds.includes(m));
   if (!missing.length) return;
   const [{ data: mps, error: mErr }, { data: terms, error: tErr }] = await Promise.all([
     db.from("mps").select("id, slug").in("id", missing),
@@ -314,17 +389,7 @@ async function reportNotAsked(
   ]);
   if (mErr) throw mErr;
   if (tErr) throw tErr;
-  const { data: ministers, error: minErr } = await db
-    .from("expense_lines")
-    .select("mp_id, releases!inner(source, period_start, period_end, published_at)")
-    .in("mp_id", missing)
-    .neq("amount_cents", 0)
-    .eq("releases.source", "executive")
-    .not("releases.published_at", "is", null)
-    .lte("releases.period_start", period.end)
-    .gte("releases.period_end", period.start);
-  if (minErr) throw minErr;
-  const minister = new Set((ministers ?? []).map((l) => l.mp_id as string));
+  const minister = ministers;
   const groups = new Map<string, string[]>();
   for (const m of mps) {
     const latest = terms.find((t) => t.mp_id === m.id);
@@ -955,7 +1020,7 @@ async function replyTemplate() {
         blocks,
         ...(refunds.length ? { refunds } : {}),
         _help:
-          'kind: answered or declined. purpose: electorate, select_committee, party, parliamentary_other, ministerial (DIA only), other. arrangement (Wellington, and each other-accommodation line): owned, rented, hotel, other; arrangement_detail is needed for other. part (split travel only): domestic or international. Amounts in cents, never negative. For money paid back within a figure, add an entry with "refund": true and the amount as a positive number; its purpose is optional (delete it, or the trips, nights and regions, if not given). Delete entries that aren\'t used. refunds: optional words about a figure below zero (a refund or adjustment), up to 300 characters; leave the note blank if they said nothing.',
+          'kind: answered or declined. purpose: electorate, select_committee, party, parliamentary_other, ministerial (DIA only), other. arrangement (Wellington, and each other-accommodation line): owned, rented, hotel, other; arrangement_detail is needed for other. part (split travel only): domestic or international. Amounts in cents, never negative. For money paid back or corrected within a figure (a refund or adjustment), add an entry with "refund": true and the amount as a positive number; its purpose is optional (delete it, or the trips, nights and regions, if not given). Delete entries that aren\'t used. refunds: optional words about a figure below zero (a refund or adjustment), up to 300 characters; leave the note blank if they said nothing.',
       },
       null,
       2,
@@ -1053,7 +1118,6 @@ async function delegate() {
       mp_id: mp.id,
       role: "staff",
       email: address.toLowerCase(),
-      display_name: opts.name ?? null,
     });
     if (insErr) throw insErr;
     console.log(`${address} can now answer for ${slug}.`);

@@ -26,6 +26,8 @@ For the import scripts, set `SUPABASE_SECRET_KEY` in `.env.local` to the local *
 
 Local emails, including sign-in codes, are caught by Mailpit at http://127.0.0.1:54324. Supabase Studio is at http://127.0.0.1:54323.
 
+The sign-in email should have the subject "Your sign-in code" and a 6-digit code (`supabase/templates/otp.html`). If it says "Your sign-in link" with a button instead, the local stack is running on Supabase's default template, because it only reads `supabase/config.jsonc` when it starts. Running `supabase start` again doesn't reload it. Run `pnpm exec supabase stop`, then `pnpm exec supabase start`, and ask for a new code.
+
 ## Signing in locally
 
 Self sign-up is off (ADR-003), so create an office user by hand:
@@ -52,11 +54,24 @@ pnpm build
 
 The same checks run in GitHub Actions on every pull request.
 
+The browser tests read the database, and expect the fictional test data in
+`e2e/fixtures/seed.sql` (36 "Test MP" records, two quarters, one answer). In CI the e2e job starts
+local Supabase, applies every migration and loads that file. Locally, load it once into a
+database you don't mind filling with test MPs:
+
+```bash
+pnpm db:reset    # wipes the local database: skip it to keep your dev data, and use a spare one
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f e2e/fixtures/seed.sql
+```
+
+Without a database or its test data, the tests stop at once with a message saying which.
+
 ## Database changes
 
 ```bash
 pnpm exec supabase migration new <name>   # creates supabase/migrations/<timestamp>_<name>.sql
-pnpm db:reset                             # re-applies all migrations and seed.sql
+pnpm exec supabase migration up          # applies new migrations, keeps your data
+pnpm db:reset                             # re-applies all migrations and seed.sql (wipes data)
 pnpm db:test
 pnpm db:types
 ```
@@ -151,7 +166,7 @@ The free plan adds a small "Sent with Brevo" line to each email. If that looks o
 5. Create an API key (SMTP and API, API keys) and put it in `.env.local` as `BREVO_API_KEY`, with `EMAIL_PROVIDER=brevo` and the `DISCLOSURE_*` settings from `.env.example`.
 6. Sign-in codes: in the Supabase dashboard, Authentication, Emails, SMTP Settings, turn on custom SMTP with host `smtp-relay.brevo.com`, port `587`, your Brevo SMTP login as the username and an SMTP key as the password (both under SMTP and API, SMTP). Use the same sender name and address. Then, under Rate Limits, allow at least 60 emails an hour.
 7. In Authentication, Sessions, set a 12-hour time-box if your plan has it (ADR-003). Locally it's set in `supabase/config.jsonc`.
-8. Invitations and reminders go out as plain text with a light HTML version. Brevo can add open tracking and rewrite links in HTML emails, which the design rules rule out (ADR-003, rule 7). In Brevo's transactional settings, turn off open and click tracking, then send yourself a test with `pnpm disclosure invite <round> --test-to you@example.nz` and check that the button's link still goes straight to the site.
+8. Invitations and reminders go out as plain text with a light HTML version. Brevo can add open tracking and rewrite links in HTML emails, which the design rules rule out (ADR-003, rule 7). In Brevo's transactional settings, turn off open and click tracking, then send yourself a test with `pnpm disclosure invite <round> --test-to you@example.nz` and check that the answer link still goes straight to the site.
 
 Locally, sign-in codes never leave the computer: they appear in Mailpit at http://127.0.0.1:54324.
 

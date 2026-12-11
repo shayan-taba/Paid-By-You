@@ -211,8 +211,35 @@ const answered = invitation("answered", [
   }),
 ]);
 
+const cmp = (
+  comparison_group: "accommodation_wellington" | "accommodation_other" | "travel" | "total",
+  peer_median_cents: number | null,
+  flagged = false,
+) => ({
+  release_id: "q1-27",
+  source: "parliament" as const,
+  period_start: "2027-01-01",
+  period_end: "2027-03-31",
+  mp_id: jane.id,
+  comparison_group,
+  amount_cents: 0,
+  peer_group: "list" as const,
+  peer_median_cents,
+  peer_count: 48,
+  flagged,
+});
+
 const data: MpData[] = [
-  { mp: jane, spending: spending(janeLines), invitations: [answered] },
+  {
+    mp: jane,
+    spending: spending(janeLines),
+    invitations: [answered],
+    comparisons: [
+      cmp("accommodation_wellington", 610000),
+      cmp("travel", 350000, true),
+      cmp("total", 1200000),
+    ],
+  },
   { mp: aroha, spending: spending(arohaLines), invitations: [] },
 ];
 
@@ -283,6 +310,21 @@ describe("expenseRows", () => {
     expect(rows[2]!.state).toBe("not_asked");
   });
 
+  it("carries the peer group, medians and flags of the compare page", () => {
+    const line = csv[1]!;
+    expect(field(line, "peer_group")).toBe("list MPs");
+    expect(field(line, "accommodation_wellington_peer_median_nzd")).toBe("6100.00");
+    expect(field(line, "travel_peer_median_nzd")).toBe("3500.00");
+    expect(field(line, "total_peer_median_nzd")).toBe("12000.00");
+    expect(field(line, "accommodation_other_peer_median_nzd")).toBe("");
+    expect(field(line, "travel_over_2x_peer_median")).toBe("yes");
+    expect(field(line, "accommodation_wellington_over_2x_peer_median")).toBe("no");
+    expect(field(line, "accommodation_other_over_2x_peer_median")).toBe("");
+    expect(header).not.toContain("total_over_2x_peer_median");
+    // No comparison for a quarter without one.
+    expect(field(csv[4]!, "peer_group")).toBe("");
+  });
+
   it("keeps macrons", () => {
     expect(csv.some((l) => l.startsWith("Aroha Ngāta,"))).toBe(true);
   });
@@ -325,7 +367,7 @@ describe("explanationItems", () => {
   it("lists what the office said, figure by figure, as the page does", () => {
     expect(items.map((i) => [i.item, i.figure, i.lineNo, i.amountCents])).toEqual([
       ["Expense", "Domestic travel", 1, 200000],
-      ["Refund", "Domestic travel", 2, -30000],
+      ["Refund or adjustment", "Domestic travel", 2, -30000],
       ["Not described", "Domestic travel", undefined, 130000],
       ["Expense", "International travel", 1, 500000],
       ["Reason given", "Travel", undefined, undefined],

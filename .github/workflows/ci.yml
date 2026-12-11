@@ -49,8 +49,6 @@ jobs:
     needs: check
     env:
       NEXT_TELEMETRY_DISABLED: 1
-      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-placeholder
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -58,6 +56,21 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      # The pages read the database, so the browser tests need one: local Supabase with every
+      # migration, then fictional test data. Only the services the site uses.
+      - name: Start Supabase
+        run: supabase start -x studio,edge-runtime,imgproxy,logflare,vector,realtime,storage-api,postgres-meta
+      - name: Load test data
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -q -f e2e/fixtures/seed.sql
+      - name: Point the site at it
+        run: |
+          status=$(supabase status -o json)
+          key=$(echo "$status" | jq -r '.PUBLISHABLE_KEY // .ANON_KEY')
+          echo "NEXT_PUBLIC_SUPABASE_URL=$(echo "$status" | jq -r '.API_URL')" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$key" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm exec playwright test --project=chromium

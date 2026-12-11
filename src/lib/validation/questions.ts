@@ -24,7 +24,7 @@ export function questionHeading(b: QuestionBlock): string {
 
 /** Money paid back within a figure: its own entry, counted against the figure. */
 export const REFUND_LINES =
-  "Money paid back can be added as a refund, which is taken off what's explained.";
+  "Money paid back or corrected can be added as a refund or adjustment, which is taken off what's explained.";
 
 /** What's asked about one figure, a sentence a line. */
 export function questionLines(b: QuestionBlock): string[] {
@@ -36,7 +36,7 @@ export function questionLines(b: QuestionBlock): string[] {
       ];
     case "accommodation_other":
       return [
-        `Up to ${MAX_ENTRIES} expenses, each with: amount, type of work, number of nights, type of stay (own home, rented or hotel), where in NZ, and what it was for in your own words. ${REFUND_LINES}`,
+        `Up to ${MAX_ENTRIES} expenses, each with: amount, type of work, number of nights, type of stay (own home, rented or hotel), where in NZ (region or city), and what it was for in your own words. ${REFUND_LINES}`,
       ];
     case "travel":
       if (b.parts?.length) {
@@ -55,11 +55,11 @@ export function questionLines(b: QuestionBlock): string[] {
                       }`
               }.`,
           ),
-          `Up to ${MAX_ENTRIES} expenses for each, each with: amount, type of work, number of trips, where, and what it was for in your own words. ${REFUND_LINES}`,
+          `Up to ${MAX_ENTRIES} expenses for each, each with: amount, type of work, number of trips, where (regions, cities or countries), and what it was for in your own words. ${REFUND_LINES}`,
         ];
       }
       return [
-        `Up to ${MAX_ENTRIES} expenses, each with: amount, type of work, number of trips, where (NZ regions or countries), and what it was for in your own words. ${REFUND_LINES}`,
+        `Up to ${MAX_ENTRIES} expenses, each with: amount, type of work, number of trips, where (NZ regions or cities, or countries), and what it was for in your own words. ${REFUND_LINES}`,
       ];
     default:
       return [];

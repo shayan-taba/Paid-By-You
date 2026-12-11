@@ -34,13 +34,16 @@ describe("invitation email", () => {
     const online = text.indexOf("Online (recommended): https://example.nz/respond/abc");
     const reply = text.indexOf("Or reply to this email. Copy the questions below");
     const firstQuestion = text.indexOf("1. Travel");
-    expect(online).toBeGreaterThan(text.indexOf("Answering is voluntary"));
+    expect(online).toBeGreaterThan(text.indexOf("You can also decline"));
     expect(reply).toBeGreaterThan(online);
     expect(firstQuestion).toBeGreaterThan(reply);
   });
 
-  it("states the facts calmly, including that it's voluntary and not an OIA request", () => {
-    expect(text).toContain("this is not a request under the Official Information Act");
+  it("states the facts calmly, including what declining shows, with no easy out", () => {
+    expect(text).toContain(
+      'You can also decline, online or by replying to this email. Your figures then show "Declined" for Jan–Mar 2027.',
+    );
+    expect(text).not.toMatch(/voluntary|Official Information Act|rather not|up to you/i);
     expect(text).toContain("Online answers are published the moment you submit them");
     expect(text).toContain("every emailed reply is read and entered by hand");
     expect(text).toContain('your figures are marked "No response"');
@@ -65,10 +68,10 @@ describe("invitation email", () => {
   it("reads like a form: blank fields to fill in, up to 8 expenses, with an example", () => {
     expect(text).toContain("Up to 8 expenses, each like this (copy it for each one):");
     expect(text).toMatch(
-      /Any refund \(only if money was paid back[^\n]*\n\s+Refund amount: −\$\n\s+In your own words:/,
+      /Any refund or adjustment \(only if money was paid back or corrected[^\n]*\n\s+Amount taken off: −\$\n\s+In your own words:/,
     );
     expect(text).toMatch(
-      /Amount: \$\n\s+Type of work:\n\s+Number of trips:\n\s+Where \(NZ regions or countries\):\n\s+In your own words:/,
+      /Amount: \$\n\s+Type of work:\n\s+Number of trips:\n\s+Where \(NZ regions or cities, or countries\):\n\s+In your own words:/,
     );
     expect(text).toContain(
       "For example: Amount: $1,240 · Type of work: Electorate or constituency work",
@@ -162,7 +165,7 @@ describe("reminder email", () => {
       "Domestic travel: $350 (includes $50 of VIP transport). Up to 8 expenses",
     );
     expect(split).toContain("International travel: $2,000. Up to 8 expenses");
-    expect(split).toContain("Where (countries):");
+    expect(split).toContain("Where (countries or cities):");
     expect(split).toContain("Inter-parliamentary travel: $4,000. These are official delegations");
     expect(split).toContain("2. Family travel");
   });
@@ -201,10 +204,12 @@ describe("reminder email", () => {
 describe("HTML version", () => {
   const { text, html } = invitationEmail(base, from);
 
-  it("has the same link as a button, and no images, scripts or tracking", () => {
+  it("writes the link out in full, with no banner, button, images, scripts or tracking", () => {
     expect(html).toContain('<a href="https://example.nz/respond/abc"');
-    expect(html).toContain("Answer online");
-    expect(html).not.toMatch(/<img|<script|<link |@import|url\(/i);
+    expect(html).toContain(
+      'Answer online (recommended):</strong> <a href="https://example.nz/respond/abc" style="color:#1D4F73;">https://example.nz/respond/abc</a>',
+    );
+    expect(html).not.toMatch(/<img|<script|<link |@import|url\(|bgcolor|background:#5B3A84/i);
   });
 
   it("shows the figures in a table and keeps the fill-in lines", () => {
@@ -217,7 +222,7 @@ describe("HTML version", () => {
 
   it("says nothing the text version doesn't", () => {
     for (const phrase of [
-      "Official Information Act",
+      'Your figures then show "Declined"',
       "Terms for offices: ",
       "https://example.nz/office/terms",
       "never ask for a password, payment or bank details",
@@ -233,7 +238,7 @@ describe("HTML version", () => {
     expect(h).toContain("Kia ora A &lt;b&gt;&amp;&lt;/b&gt; B MP,");
   });
 
-  it("gives the reminder a button too", () => {
+  it("gives the reminder the same plain link", () => {
     const r = reminderEmail({ ...base, answeredSoFar: 3 }, from);
     expect(r.html).toContain('<a href="https://example.nz/respond/abc"');
     expect(r.html).toContain("3 MPs have answered so far");

@@ -6,6 +6,7 @@ import { AppLink } from "@/components/AppLink";
 import { RoundResponses } from "@/components/disclosure/RoundResponses";
 import { FIRST_ROUND } from "@/lib/data/public-model";
 import { getRoundResponses, getSentRounds } from "@/lib/data/responses";
+import { readSort } from "@/lib/data/responses-model";
 import { formatPeriod } from "@/lib/format";
 
 export const metadata: Metadata = {
@@ -13,8 +14,9 @@ export const metadata: Metadata = {
   description: "Which MPs explained their expenses each quarter, by MP and by party.",
 };
 
-async function ResponsesPageContent() {
+async function ResponsesPageContent({ searchParams }: PageProps<"/responses">) {
   await connection();
+  const { sort, dir } = await searchParams;
   const rounds = await getSentRounds();
   const latest = rounds[0];
   if (!latest) {
@@ -33,14 +35,14 @@ async function ResponsesPageContent() {
     );
   }
   const rows = await getRoundResponses(latest.id);
-  return <RoundResponses round={latest} rounds={rounds} rows={rows} />;
+  return <RoundResponses round={latest} rounds={rounds} rows={rows} sort={readSort(sort, dir)} />;
 }
 
 // Reads the database at request time, not at build, so the build needs no database.
-export default function ResponsesPage() {
+export default function ResponsesPage(props: PageProps<"/responses">) {
   return (
     <Suspense fallback={<p>Loading…</p>}>
-      <ResponsesPageContent />
+      <ResponsesPageContent {...props} />
     </Suspense>
   );
 }

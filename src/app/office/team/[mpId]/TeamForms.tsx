@@ -19,7 +19,6 @@ export function AddStaffForm({ mpId }: { mpId: string }) {
       }
       className="flex max-w-xl flex-col gap-3"
     >
-      <TextField name="name" label="Their name" required autoComplete="off" />
       <TextField
         name="email"
         type="email"

@@ -94,10 +94,10 @@ export const ENTRY_FIELDS: Record<
 
 /** The "where" field's label, which depends on what's being explained. */
 export function regionsLabel(group: ExpenseGroup, part?: TravelPart | ""): string {
-  if (group === "accommodation_other") return "Where in NZ (region)";
-  if (part === "domestic") return "Where in NZ (main regions)";
-  if (part === "international") return "Where (countries)";
-  return "Where (NZ regions or countries)";
+  if (group === "accommodation_other") return "Where in NZ (region or city)";
+  if (part === "domestic") return "Where in NZ (main regions or cities)";
+  if (part === "international") return "Where (countries or cities)";
+  return "Where (NZ regions or cities, or countries)";
 }
 
 export type ExampleField = { label: string; value: string };

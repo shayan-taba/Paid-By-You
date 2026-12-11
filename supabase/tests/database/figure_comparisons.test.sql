@@ -47,7 +47,6 @@ insert into public.releases (id, source, period_start, period_end, version, xlsx
    'https://example.org/fc2.xlsx', repeat('b', 64), 'fc000000-0000-0000-0000-000000000001');
 insert into public.corrections (kind, release_id, reason)
 values ('figures', 'fc000000-0000-0000-0000-000000000002', 'Test correction');
-update public.releases set published_at = now() where id = 'fc000000-0000-0000-0000-000000000002';
 
 -- Quarter 1, version 2: ten electorate MPs at $1,000, E11 at exactly twice the median,
 -- E12 at $5,000, E13 at nil. List MPs $300, $400 and $9,000. S $350.
@@ -86,6 +85,9 @@ values ('fc000000-0000-0000-0000-000000000005', 'f0000000-0000-0000-0000-0000000
         (select id from public.expense_columns where key = 'fc_dia'), 10000, 'X', 'x', 1),
        ('fc000000-0000-0000-0000-000000000005', 'f0000000-0000-0000-0000-000000000021',
         (select id from public.expense_columns where key = 'fc_dia'), 20000, 'X', 'x', 1);
+
+-- Published once its figures are in (a release can't be published empty).
+update public.releases set published_at = now() where id = 'fc000000-0000-0000-0000-000000000002';
 
 create temp view fc as
 select f.*, m.slug from public.figure_comparisons f join public.mps m on m.id = f.mp_id

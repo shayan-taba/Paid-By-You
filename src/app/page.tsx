@@ -20,7 +20,7 @@ const STEPS = [
   },
   {
     title: "Every MP is asked the same questions",
-    text: "We send each MP a few short questions about their own figures: what the money was for, and anything readers should know. Answering is voluntary.",
+    text: "We send each MP a few short questions about their own figures: what the money was for, and anything readers should know. Each MP's page shows whether they answered.",
   },
   {
     title: "Their answers sit beside the figures",

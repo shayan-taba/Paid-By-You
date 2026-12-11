@@ -62,7 +62,7 @@ export function highlights(answer: Answer, max = 3): Highlight[] {
       all.push({
         category,
         kind: e.refund
-          ? `Refund${e.purpose ? `: ${PURPOSES[e.purpose]}` : ""}`
+          ? `Refund or adjustment${e.purpose ? `: ${PURPOSES[e.purpose]}` : ""}`
           : PURPOSES[e.purpose!],
         cents: e.refund ? -e.amount_cents : e.amount_cents,
         words: e.detail || null,

@@ -19,6 +19,13 @@ import {
   type MpRow,
   type QuarterFigures,
 } from "@/lib/data/public-model";
+import {
+  COMPARED_GROUPS,
+  MIN_PEERS,
+  PEER_NAMES,
+  type ComparedGroup,
+  type ComparisonRow,
+} from "@/lib/data/compare-model";
 import { nzIsoDate } from "@/lib/format";
 import {
   ARRANGEMENT_ONLY,
@@ -214,13 +221,54 @@ const byNewest = (a: FigureRow, b: FigureRow) =>
   sortName(a.mp.full_name).localeCompare(sortName(b.mp.full_name)) ||
   EXPENSE_SOURCES.indexOf(a.q.source) - EXPENSE_SOURCES.indexOf(b.q.source);
 
-export type MpData = { mp: MpRow; spending: QuarterFigures[]; invitations: InvitationView[] };
+export type MpData = {
+  mp: MpRow;
+  spending: QuarterFigures[];
+  invitations: InvitationView[];
+  /** This MP's rows of the figure_comparisons view: peer medians and flags (ADR-019). */
+  comparisons?: ComparisonRow[];
+};
 
 /* ------------------------------------------------------------------------------------------
  * expenses.csv: one row per MP, quarter and source, as in the MP's table
  * ---------------------------------------------------------------------------------------- */
 
-export type ExpenseRow = FigureRow & { notes: string[]; state: DisclosureState | null };
+export type ExpenseRow = FigureRow & {
+  notes: string[];
+  state: DisclosureState | null;
+  /** The comparison for each group, where the figure has one. */
+  cmp: Partial<Record<ComparedGroup, ComparisonRow>>;
+};
+
+const CATEGORY_NAMES: Record<ComparedGroup, string> = {
+  accommodation_wellington: "Wellington accommodation",
+  accommodation_other: "other accommodation",
+  travel: "travel",
+  total: "the total",
+};
+
+/** Peer group, medians and flags, as on the compare page (ADR-019). */
+const comparisonColumns: CsvColumn<ExpenseRow>[] = [
+  {
+    name: "peer_group",
+    description:
+      "Who this MP is compared with that quarter: electorate MPs or list MPs (by the seat held that quarter), or ministers for DIA figures.",
+    value: (r) => {
+      const c = Object.values(r.cmp)[0];
+      return c ? PEER_NAMES[c.peer_group] : null;
+    },
+  },
+  ...COMPARED_GROUPS.map((g): CsvColumn<ExpenseRow> => ({
+    name: `${g}_peer_median_nzd`,
+    description: `Median of ${CATEGORY_NAMES[g]} for the peer group that quarter, among MPs with a figure above zero, from the latest version of the release. Blank when nobody in the group had one.`,
+    value: (r) => centsToDollars(r.cmp[g]?.peer_median_cents ?? null),
+  })),
+  ...COMPARED_GROUPS.filter((g) => g !== "total").map((g): CsvColumn<ExpenseRow> => ({
+    name: `${g}_over_2x_peer_median`,
+    description: `yes when ${CATEGORY_NAMES[g]} is more than twice the peer median and at least ${MIN_PEERS} MPs in the group have a figure above zero; otherwise no. A comparison, not a finding that anything is wrong.`,
+    value: (r) => (r.cmp[g] ? (r.cmp[g]!.flagged ? "yes" : "no") : null),
+  })),
+];
 
 const group =
   (g: keyof QuarterFigures["groups"]) =>
@@ -251,6 +299,7 @@ export const EXPENSE_COLUMNS: CsvColumn<ExpenseRow>[] = [
       "Shown beside the total but not part of it: inter-parliamentary travel (Parliamentary Service) or Cabinet-approved international travel (DIA).",
     value: group("reported_separately"),
   },
+  ...comparisonColumns,
   {
     name: "explanation",
     description:
@@ -269,8 +318,9 @@ export const EXPENSE_COLUMNS: CsvColumn<ExpenseRow>[] = [
 
 export function expenseRows(data: MpData[], f: Filter, origin: string): ExpenseRow[] {
   return data
-    .flatMap(({ mp, spending, invitations }) =>
-      spending
+    .flatMap(({ mp, spending, invitations, comparisons = [] }) => {
+      const byRelease = Map.groupBy(comparisons, (c) => c.release_id);
+      return spending
         .filter((q) => matchesFigures(f, mp, q))
         .map((q) => ({
           mp,
@@ -278,8 +328,11 @@ export function expenseRows(data: MpData[], f: Filter, origin: string): ExpenseR
           origin,
           notes: notes(q, spending),
           state: explanationState(q, invitations),
-        })),
-    )
+          cmp: Object.fromEntries(
+            (byRelease.get(q.releaseId) ?? []).map((c) => [c.comparison_group, c]),
+          ) as ExpenseRow["cmp"],
+        }));
+    })
     .sort(byNewest);
 }
 
@@ -350,7 +403,7 @@ export type ExplanationRow = ExplanationItem & {
 /** Labels match the published answer's, so a row reads the same as the page. */
 export const ITEMS = {
   expense: "Expense",
-  refund: "Refund",
+  refund: "Refund or adjustment",
   notDescribed: "Not described",
   stayed: "Where they stayed",
   reason: "Reason given",
@@ -508,7 +561,7 @@ export const EXPLANATION_COLUMNS: CsvColumn<ExplanationRow>[] = [
   {
     name: "item",
     description:
-      "What the row is: Expense, Refund, Not described (the part of the figure the office didn't describe), Where they stayed, Reason given, About the refund, Family travel or Note for readers.",
+      "What the row is: Expense, Refund or adjustment, Not described (the part of the figure the office didn't describe), Where they stayed, Reason given, About the refund, Family travel or Note for readers.",
     value: (r) => r.item,
   },
   {
@@ -524,13 +577,13 @@ export const EXPLANATION_COLUMNS: CsvColumn<ExplanationRow>[] = [
   },
   {
     name: "line",
-    description: "The expense or refund's number within its figure, as on the page.",
+    description: "The expense or refund or adjustment's number within its figure, as on the page.",
     value: (r) => r.lineNo,
   },
   {
     name: "amount_nzd",
     description:
-      "The amount the row accounts for. Refunds are negative. For each figure, the rows' amounts add up to the figure.",
+      "The amount the row accounts for. Refunds and adjustments are negative. For each figure, the rows' amounts add up to the figure.",
     value: (r) => centsToDollars(r.amountCents),
   },
   {
@@ -640,7 +693,8 @@ export const DATASETS = {
     file: "explanations.csv",
     name: "explanations",
     title: "Explanations",
-    summary: "What each office said, one row per expense, refund or answer, as published.",
+    summary:
+      "What each office said, one row per expense, refund or adjustment, or answer, as published.",
   },
 } as const;
 

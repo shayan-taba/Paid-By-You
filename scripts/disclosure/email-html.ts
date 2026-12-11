@@ -1,21 +1,22 @@
 /**
- * The light HTML version of the invitation and reminder emails (ADR-002, change of
- * 11 December 2026). The plain-text version is still sent with it and stays the full email:
- * clients that don't show HTML, and anyone who prefers text, get exactly the same content.
+ * The HTML version of the invitation and reminder emails (ADR-002, change of 11 December
+ * 2026). The plain-text version is still sent with it and stays the full email.
  *
- * Kept deliberately simple so it looks right in Outlook, Gmail and Apple Mail:
- * - tables for layout and inline styles only, no web fonts, no images (often blocked), no
- *   tracking pixels, no scripts;
- * - one plum header and one plum button, the site's disclosure colour;
- * - the questions stay as plain fill-in lines, so a reply still reads like a form.
+ * Deliberately plain, so it reads as a letter from a person, not a newsletter: no coloured
+ * banner, no buttons, no images, no tracking, no web fonts. Just paragraphs, a few plain
+ * headings, bold for the key figures, one simple table, and every link written out in full so
+ * the reader can see exactly where it goes. The questions stay as plain fill-in lines, so a
+ * reply still reads like a form.
+ *
+ * Markup is kept to what Outlook and Gmail both handle: a fixed-width centred table (the
+ * width attribute, not max-width), no styles on <body>, inline styles only, and <br> with
+ * &nbsp; for line breaks and indents instead of white-space.
  */
 
-const VOICE = "#5B3A84";
-const VOICE_TINT = "#F5F1FA";
-const VOICE_LINE = "#8E79B0";
 const INK = "#1F2328";
 const MUTED = "#4A525C";
 const RULE = "#D5D9DE";
+const LINK = "#1D4F73";
 const FONT = "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
 export function esc(s: string): string {
@@ -30,58 +31,56 @@ export function esc(s: string): string {
 function linkify(s: string): string {
   return esc(s).replace(
     /https?:\/\/[^\s<>"]+[^\s<>".,;:)]/g,
-    (url) => `<a href="${url}" style="color:${VOICE};">${url}</a>`,
+    (url) => `<a href="${url}" style="color:${LINK};">${url}</a>`,
   );
 }
 
 export const p = (text: string, style = "") =>
   `<p style="margin:0 0 14px;${style}">${linkify(text)}</p>`;
 
-export const h2 = (text: string) =>
-  `<h2 style="margin:28px 0 10px;font-size:13px;letter-spacing:0.06em;text-transform:uppercase;color:${VOICE};">${esc(text)}</h2>`;
+/** A paragraph that is already HTML (for a bold phrase). */
+export const raw = (html: string) => `<p style="margin:0 0 14px;">${html}</p>`;
 
-/** A full-width plum button, with the address written out under it. */
-export function button(label: string, href: string): string {
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:6px 0 4px;">
-<tr><td align="center" bgcolor="${VOICE}" style="border-radius:6px;">
-<a href="${esc(href)}" style="display:block;padding:14px 20px;font-family:${FONT};font-size:16px;font-weight:bold;color:#ffffff;text-decoration:none;">${esc(label)}</a>
-</td></tr></table>
-<p style="margin:0 0 14px;font-size:13px;color:${MUTED};">Or copy this address: ${linkify(href)}</p>`;
+export const h2 = (text: string) =>
+  `<h2 style="margin:26px 0 8px;font-size:16px;font-weight:bold;color:${INK};">${esc(text)}</h2>`;
+
+/** The answer link: a labelled line with the full address, never a button. */
+export function link(label: string, href: string): string {
+  return `<p style="margin:0 0 14px;"><strong>${esc(label)}:</strong> ${linkify(href)}</p>`;
 }
 
-/** A tinted box with a plum rule down the left, for the one thing to notice. */
-export const callout = (html: string) =>
-  `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 14px;">
-<tr><td style="background:${VOICE_TINT};border-left:4px solid ${VOICE};padding:12px 14px;color:${INK};">${html}</td></tr></table>`;
-
-/** The figures at a glance: label on the left, amount on the right. */
+/** The figures at a glance: label on the left, amount on the right in bold. */
 export function figures(rows: { label: string; amount: string; muted?: boolean }[]): string {
   const tr = rows
     .map(
       (r) => `<tr>
-<td style="padding:8px 0;border-bottom:1px solid ${RULE};color:${r.muted ? MUTED : INK};">${esc(r.label)}</td>
-<td align="right" style="padding:8px 0;border-bottom:1px solid ${RULE};white-space:nowrap;font-weight:${r.muted ? "normal" : "bold"};color:${r.muted ? MUTED : INK};">${esc(r.amount)}</td>
+<td style="padding:6px 16px 6px 0;border-bottom:1px solid ${RULE};color:${r.muted ? MUTED : INK};">${esc(r.label)}</td>
+<td align="right" nowrap style="padding:6px 0;border-bottom:1px solid ${RULE};font-weight:${r.muted ? "normal" : "bold"};color:${r.muted ? MUTED : INK};">${esc(r.amount)}</td>
 </tr>`,
     )
     .join("\n");
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 14px;border-top:1px solid ${RULE};">${tr}</table>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px;border-collapse:collapse;">${tr}</table>`;
 }
 
-/**
- * One question with its fill-in lines, kept as plain lines in a light box. Replying quotes
- * them as they are, so the reply still has the same labels as the online form.
- */
+/** One question: its heading in bold, then the fill-in lines as plain text. */
 export function question(heading: string, lines: string[]): string {
-  const body = lines.map((l) => linkify(l.replace(/^ {3}/, ""))).join("<br>");
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 12px;border:1px solid ${RULE};border-radius:6px;">
-<tr><td style="padding:12px 14px;">
-<p style="margin:0 0 6px;font-weight:bold;color:${INK};">${esc(heading)}</p>
-<div style="color:${MUTED};font-size:14px;line-height:1.6;white-space:pre-wrap;">${body}</div>
-</td></tr></table>`;
+  const body = lines.map((l) => indent(l.replace(/^ {3}/, ""))).join("<br>\n");
+  return `<p style="margin:0 0 4px;font-weight:bold;">${esc(heading)}</p>
+<p style="margin:0 0 16px;">${body}</p>`;
 }
 
-/** The whole email: plum header, white card, grey page. */
-export function layout({ title, kicker, body }: { title: string; kicker: string; body: string }) {
+/** Leading spaces as &nbsp;, so the fill-in fields stay indented without white-space. */
+function indent(line: string): string {
+  const lead = line.length - line.trimStart().length;
+  return "&nbsp;".repeat(lead) + linkify(line.trimStart());
+}
+
+/** Lines of text, one per line, without white-space (for the sign-off). */
+export const lines = (ls: string[], style = "") =>
+  `<p style="margin:0 0 14px;${style}">${ls.map(linkify).join("<br>\n")}</p>`;
+
+/** The whole email: a plain white page with a readable line length. */
+export function layout({ title, body }: { title: string; body: string }) {
   return `<!DOCTYPE html>
 <html lang="en-NZ">
 <head>
@@ -90,18 +89,10 @@ export function layout({ title, kicker, body }: { title: string; kicker: string;
 <meta name="color-scheme" content="light">
 <title>${esc(title)}</title>
 </head>
-<body style="margin:0;padding:0;background:#F4F5F7;">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#F4F5F7;">
-<tr><td align="center" style="padding:24px 12px;">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:600px;background:#ffffff;border:1px solid ${VOICE_LINE};border-radius:8px;">
-<tr><td bgcolor="${VOICE}" style="background:${VOICE};padding:18px 24px;border-radius:7px 7px 0 0;font-family:${FONT};">
-<p style="margin:0;font-size:13px;letter-spacing:0.06em;text-transform:uppercase;color:#E9E1F3;">${esc(kicker)}</p>
-<p style="margin:4px 0 0;font-size:20px;font-weight:bold;color:#ffffff;">${esc(title)}</p>
-</td></tr>
-<tr><td style="padding:24px;font-family:${FONT};font-size:15px;line-height:1.55;color:${INK};">
+<body>
+<table role="presentation" align="center" width="640" cellpadding="0" cellspacing="0" border="0">
+<tr><td style="padding:16px;font-family:${FONT};font-size:15px;line-height:1.5;color:${INK};">
 ${body}
-</td></tr>
-</table>
 </td></tr>
 </table>
 </body>

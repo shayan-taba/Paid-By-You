@@ -83,26 +83,26 @@ describe("AnswerForm", () => {
   it("adds expenses, and refunds as their own quieter choice", () => {
     renderForm();
     expect(screen.getByRole("button", { name: "Add an expense" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add a refund" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add a refund or adjustment" })).toBeInTheDocument();
   });
 
   it("takes a refund off what's explained, with a fixed minus sign", () => {
     renderForm();
     fireEvent.change(screen.getByLabelText("Amount ($)"), { target: { value: "1000" } });
     expect(screen.getByText("81% explained")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Add a refund" }));
-    const refund = screen.getByRole("group", { name: "Domestic travel, refund 1" });
+    fireEvent.click(screen.getByRole("button", { name: "Add a refund or adjustment" }));
+    const refund = screen.getByRole("group", { name: "Domestic travel, refund or adjustment 1" });
     expect(refund).toHaveTextContent("−$");
     expect(screen.getByLabelText("Type of work (optional)")).toBeInTheDocument();
     expect(screen.queryAllByLabelText("Number of trips")).toHaveLength(1);
-    fireEvent.change(screen.getByLabelText(/Refund amount/), { target: { value: "200" } });
+    fireEvent.change(screen.getByLabelText(/Amount taken off/), { target: { value: "200" } });
     expect(screen.getByText("65% explained")).toBeInTheDocument();
   });
 
   it("explains a negative amount typed on an expense", () => {
     renderForm();
     fireEvent.change(screen.getByLabelText("Amount ($)"), { target: { value: "-50" } });
-    expect(screen.getByText(/For money paid back, use “Add a refund”/)).toBeInTheDocument();
+    expect(screen.getByText(/use “Add a refund or adjustment”/)).toBeInTheDocument();
   });
 
   it("splits travel into its parts, shows nil parts and inter-parliamentary travel without asking", () => {
