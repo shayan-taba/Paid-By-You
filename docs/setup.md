@@ -233,7 +233,7 @@ parliament.nz and data.govt.nz both block data-centre traffic, so the weekly job
 
 **Email.** Reports go through the same Brevo account as everything else (see "Email").
 
-**Vercel environment variables** (Production): `SOURCE_CODE_URL` (optional: the repository's address, shown as a "Source code" link), `SUPABASE_SECRET_KEY`, `CRON_SECRET` (generate with `openssl rand -hex 32`), `BREVO_API_KEY`, `REPORT_EMAIL` and `REPORT_FROM`. Vercel sends `CRON_SECRET` with each cron call automatically.
+**Vercel environment variables** (Production): `SOURCE_CODE_URL` (optional: the repository's address, shown as a "Source code" link), `DONATE_URL` (optional: `https://buymeacoffee.com/paidbyyounz`, shown as "Buy me a coffee" in the footer and on the How it works page; blank hides it), `SUPABASE_SECRET_KEY`, `CRON_SECRET` (generate with `openssl rand -hex 32`), `BREVO_API_KEY`, `REPORT_EMAIL` and `REPORT_FROM`. Vercel sends `CRON_SECRET` with each cron call automatically.
 
 **Spare PC:**
 

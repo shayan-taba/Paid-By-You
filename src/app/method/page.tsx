@@ -8,6 +8,7 @@ import { NotDescribed } from "@/components/disclosure/NotDescribed";
 import { MIN_PEERS } from "@/lib/data/compare-model";
 import { formatDollars } from "@/lib/format";
 import { pageMeta } from "@/lib/seo/meta";
+import { CC_BY_URL } from "@/components/SiteFooter";
 
 export const metadata: Metadata = pageMeta({
   title: "Method",
@@ -42,8 +43,9 @@ const SOURCES = [
   },
   {
     name: "Members of Parliament: Member Terms",
-    by: "Parliamentary Service, on data.govt.nz (CC BY 4.0)",
+    by: "Parliamentary Service, on data.govt.nz",
     what: "Who was an MP, when, for which party, and whether they held an electorate or a list seat.",
+    licence: true,
     href: "https://catalogue.data.govt.nz/",
   },
 ];
@@ -105,11 +107,25 @@ export default function MethodPage() {
               <p className="mt-0 mb-1 font-semibold">
                 <ExternalLink href={s.href}>{s.name}</ExternalLink>
               </p>
-              <p className="mt-0 mb-2 text-[0.875rem] text-[#4A525C]">{s.by}</p>
+              <p className="mt-0 mb-2 text-[0.875rem] text-[#4A525C]">
+                {s.by}
+                {"licence" in s && (
+                  <>
+                    {" "}
+                    (<ExternalLink href={CC_BY_URL}>CC BY 4.0</ExternalLink>)
+                  </>
+                )}
+              </p>
               <p className="m-0 text-[0.9375rem]">{s.what}</p>
             </li>
           ))}
         </ul>
+        <Typography className="mt-4 max-w-3xl">
+          The Member Terms data is used under the Creative Commons Attribution 4.0 licence. The site
+          reshapes it into MP records (names, parties, seats and dates) and doesn&apos;t change what
+          it says. The expense figures are shown exactly as the Parliamentary Service and the
+          Department of Internal Affairs publish them, each with a link to its file.
+        </Typography>
       </section>
 
       <div className="grid gap-10 lg:grid-cols-2">
