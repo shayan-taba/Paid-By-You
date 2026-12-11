@@ -224,6 +224,21 @@ export function coveredByDia(q: QuarterFigures, all: QuarterFigures[]): boolean 
   );
 }
 
+/**
+ * A Parliament quarter the MP spent partly or wholly as a minister (DIA figures that aren't
+ * nil for an overlapping period). Nobody is asked about such a quarter (ADR-016).
+ */
+export function ministerDuring(q: QuarterFigures, all: QuarterFigures[]): boolean {
+  if (q.source !== "parliament") return false;
+  return all.some(
+    (o) =>
+      o.source === "executive" &&
+      o.periodStart <= q.periodEnd &&
+      o.periodEnd >= q.periodStart &&
+      Object.values(o.groups).some((v) => (v ?? 0) !== 0),
+  );
+}
+
 /** The notes shown beside a quarter's figures, in the order the site shows them. */
 export function notes(q: QuarterFigures, all: QuarterFigures[]): string[] {
   const out: string[] = [];

@@ -8,8 +8,8 @@ const ICONS = {
   independent: (
     <path d="M12 4v16M8 20h8M5 7h14M5 7l-2.5 6a2.5 2.5 0 0 0 5 0L5 7zM19 7l-2.5 6a2.5 2.5 0 0 0 5 0L19 7z" />
   ),
-  // A tick in a circle: your choice.
-  voluntary: <path d="M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM8.5 12.5l2.5 2.5 4.5-5" />,
+  // A circle with a line: declining, shown as it is.
+  decline: <path d="M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM8 12h8" />,
   // A page with lines: published as written.
   published: (
     <path d="M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4M9 12h6M9 16h6" />
@@ -99,14 +99,15 @@ export function TrustPanel() {
         <Point icon="independent" label="Independent">
           Not part of Parliament or any party. Every MP gets the same questions.
         </Point>
-        <Point icon="voluntary" label="Voluntary">
-          Answering is up to you. This isn&apos;t an Official Information Act request.
+        <Point icon="decline" label="Declining">
+          You can decline instead. The MP&apos;s page then shows &ldquo;Declined&rdquo; for this
+          quarter.
         </Point>
         <Point icon="published" label="Published as written">
           Your answer appears next to the figures as soon as you submit. We never edit it.
         </Point>
         <Point icon="email" label="Email works too">
-          Rather not use the form? Just reply to the invitation email.
+          You can reply to the invitation email instead of using the form.
         </Point>
         <Point icon="safe" label="Nothing sensitive">
           We never ask for a password, payment or bank details.

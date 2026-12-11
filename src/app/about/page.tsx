@@ -123,8 +123,8 @@ export default function HowItWorksPage() {
         <Typography className="mb-6 text-[1.125rem]">
           Official expense figures are totals with no context. Each quarter, Paid By You asks every
           sitting MP to explain their own figures, and publishes the answers beside them, in the
-          office&apos;s own words. Answering is voluntary. The site is independent of Parliament,
-          every party and every MP.
+          office&apos;s own words. Offices can answer or decline, and each page shows which. The
+          site is independent of Parliament, every party and every MP.
         </Typography>
         <nav aria-label="On this page">
           <p className="mt-0 mb-2 text-[0.875rem] font-semibold text-[#4A525C]">On this page</p>
@@ -330,8 +330,7 @@ export default function HowItWorksPage() {
               <p className="mt-0 mb-1 font-semibold">Your answer stays yours</p>
               <p className="m-0 text-[0.9375rem]">
                 It&apos;s labelled as your office&apos;s own words. You can update it until the next
-                quarter&apos;s questions go out, or withdraw it with a reason. It isn&apos;t a
-                request under the Official Information Act.
+                quarter&apos;s questions go out, or withdraw it with a reason.
               </p>
             </div>
           </div>
@@ -360,8 +359,7 @@ export default function HowItWorksPage() {
             Unsubmitted drafts are never published, and are deleted 90 days after a quarter closes.
           </li>
           <li>
-            Staff names and addresses are deleted 90 days after their access or the MP&apos;s term
-            ends.
+            Staff email addresses are deleted 90 days after their access or the MP&apos;s term ends.
           </li>
           <li>Sign-in records are kept for 12 months, to look into any claim of impersonation.</li>
         </ul>

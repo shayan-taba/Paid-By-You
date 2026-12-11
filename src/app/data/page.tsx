@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "@mui/material/Link";
@@ -64,6 +65,7 @@ function FileLink({
 }
 
 async function Downloads() {
+  await connection();
   const data = await getDownloadData();
   // Each quarter with figures, newest first, labelled by Parliament's period where there is one.
   const quarters = new Map<string, { label: string; asked: boolean }>();
@@ -256,10 +258,7 @@ export default function DataPage() {
             Parliamentary Service and DIA figures cover different things (DIA&apos;s include spouse
             and staff costs and exclude GST), so never add them together.
           </li>
-          <li>
-            Explanations are the offices&apos; own words, published as given. Answering is
-            voluntary.
-          </li>
+          <li>Explanations are the offices&apos; own words, published as given.</li>
           <li>
             When a release is corrected, its new version replaces the old one and{" "}
             <code>data_version</code> goes up. Each change is listed on the{" "}

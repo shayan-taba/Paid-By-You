@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { RoundResponses } from "@/components/disclosure/RoundResponses";
 import { getRoundResponses, getSentRounds } from "@/lib/data/responses";
+import { readSort } from "@/lib/data/responses-model";
 import { formatPeriod } from "@/lib/format";
 
 export async function generateMetadata({
@@ -17,18 +18,32 @@ export async function generateMetadata({
   };
 }
 
-async function Round({ quarter }: { quarter: string }) {
+async function Round({
+  quarter,
+  searchParams,
+}: {
+  quarter: string;
+  searchParams: PageProps<"/responses/[quarter]">["searchParams"];
+}) {
+  const { sort, dir } = await searchParams;
   const rounds = await getSentRounds();
   const round = rounds.find((r) => r.key === quarter);
   if (!round) notFound();
-  return <RoundResponses round={round} rounds={rounds} rows={await getRoundResponses(round.id)} />;
+  return (
+    <RoundResponses
+      round={round}
+      rounds={rounds}
+      rows={await getRoundResponses(round.id)}
+      sort={readSort(sort, dir)}
+    />
+  );
 }
 
-export default function RoundPage({ params }: PageProps<"/responses/[quarter]">) {
+export default function RoundPage({ params, searchParams }: PageProps<"/responses/[quarter]">) {
   return (
     <Suspense fallback={<p>Loading…</p>}>
       {params.then(({ quarter }) => (
-        <Round quarter={quarter} />
+        <Round quarter={quarter} searchParams={searchParams} />
       ))}
     </Suspense>
   );

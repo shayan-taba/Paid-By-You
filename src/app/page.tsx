@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
 import { LinkButton } from "@/components/LinkButton";
@@ -18,7 +20,7 @@ const STEPS = [
   },
   {
     title: "Every MP is asked the same questions",
-    text: "We send each MP a few short questions about their own figures: what the money was for, and anything readers should know. Answering is voluntary.",
+    text: "We send each MP a few short questions about their own figures: what the money was for, and anything readers should know. Each MP's page shows whether they answered.",
   },
   {
     title: "Their answers sit beside the figures",
@@ -26,7 +28,8 @@ const STEPS = [
   },
 ];
 
-export default async function Home() {
+async function HomeContent() {
+  await connection();
   const [rounds, recent] = await Promise.all([getSentRounds(), getRecentAnswers(5)]);
   const latest = rounds[0];
   const counts = latest ? countStatuses(await getRoundResponses(latest.id)) : null;
@@ -146,5 +149,14 @@ export default async function Home() {
         <AppLink href="/office/sign-in">Sign in to answer</AppLink>
       </section>
     </div>
+  );
+}
+
+// Reads the database at request time, not at build, so the build needs no database.
+export default function Home() {
+  return (
+    <Suspense fallback={<p>Loading…</p>}>
+      <HomeContent />
+    </Suspense>
   );
 }

@@ -87,8 +87,8 @@ pnpm disclosure invite <round> --test-to <your address>
 pnpm disclosure invite <round> --send
 ```
 
-- `prepare` builds each sitting MP's questions from their published figures, splits travel into domestic and international where the release does, and flags figures above the comparison rule (for the quarter report; offices aren't asked about flags). To see the split on a test round that was already prepared, run `reset-test` and `prepare` again. It lists MPs with no official address: add each from their parliament.nz page with `set-email`, then run `prepare` again (it only adds what's missing).
-- `prepare` also lists who wasn't asked and why: MPs who left Parliament (expected), terms flagged for checking or with no open term (check with `pnpm review` before sending), and sitting MPs with nothing to ask about, such as ministers, whose costs DIA pays (not asked in v1).
+- `prepare` builds each sitting MP's questions from their published figures, splits travel into domestic and international where the release does, and records which figures the compare page flags (offices aren't asked about flags). To see the split on a test round that was already prepared, run `reset-test` and `prepare` again. It lists MPs with no official address: add each from their parliament.nz page with `set-email`, then run `prepare` again (it only adds what's missing).
+- `prepare` also lists who wasn't asked and why: MPs who left Parliament (expected), terms flagged for checking or with no open term (check with `pnpm review` before sending), ministers at any time in the quarter (not asked about that quarter, ADR-016), and sitting MPs with nothing to ask about. Load and publish DIA's release for the quarter first, or ministers can't be told apart: `prepare` warns when it's missing.
 - `invite --send` on a real round refuses to send while any invited MP has no address, because the 21 days start at the first send. `pnpm disclosure invite <round> --send --skip-missing` sends to the rest anyway; anyone added later gets less of the 21 days.
 - `--only <slug>` on `invite` or `remind` sends to one MP.
 - Read the preview file the dry run writes, and send yourself one with `--test-to` before the first real send of a term.
@@ -153,6 +153,89 @@ pnpm dev
 Sending marks the MP's address as able to sign in. For a test round that's a made-up `@mailpit.test` address; for a real round it's the official address you set with `set-email`.
 - Test rounds stay in the local database for good, like real ones. Real rounds are only sent from the production database.
 
+### Two quarters end to end, locally
+
+A rehearsal of two rounds in a row, with a few answers, to see every page the way readers and offices will. It uses test rounds (quarters before Jan–Mar 2027), which only ever send to Mailpit on the local database, and ends by clearing them, so your imported MPs and figures stay as they are.
+
+**Before you start**
+
+- `.env.local` has `EMAIL_PROVIDER=mailpit`, `SITE_URL=http://localhost:3000`, the three `DISCLOSURE_*` lines from `.env.example`, and `SUPABASE_SECRET_KEY` set to the local service role key.
+- `pnpm releases` shows two published Parliamentary Service quarters in a row before 2027, such as Apr–Jun 2026 and Jul–Sep 2026, and DIA's releases for the same quarters (so ministers are left out). The steps below use those two. Publish any that aren't with `pnpm releases publish <id>`.
+
+**Quarter 1: Apr–Jun 2026**
+
+```
+pnpm disclosure prepare --source parliament --period 2026-04-01 --test-round
+pnpm disclosure invite <A>
+pnpm disclosure invite <A> --send
+pnpm disclosure status <A>
+pnpm dev
+```
+
+`<A>` is the round id `prepare` prints (the first 8 characters are enough). `prepare` also lists who wasn't asked and why, including ministers. Pick four MPs from `status` to play with: call them MP 1 to MP 4.
+
+Look: Mailpit (http://127.0.0.1:54324) has one invitation per MP. Open MP 1's and read it as an office would.
+
+For each of the first three MPs, in a private browser window (or sign out from "Your office" between them):
+
+1. In Mailpit, open that MP's invitation and click its link. The page shows the figures and questions without signing in.
+2. Under "Answer online", enter the address the invitation was sent to (Mailpit's "To"). The 6-digit code arrives in Mailpit. Enter it.
+3. MP 1, a full answer: add lines to travel until "Not yet described" reaches $0, pick a Wellington arrangement, then **Submit and publish**.
+4. MP 2, with a refund: add one or two lines, then **Add a refund** with an amount and a few words. Leave some of the figure undescribed. Submit.
+5. MP 3, declining: **Decline to answer this quarter**, then **Yes, decline**.
+6. MP 4: do nothing.
+
+Look (restart `pnpm dev` if a page hasn't changed: figures are cached for an hour, answers for a few minutes):
+
+- `/responses` and `/responses/2026-q2`: MP 1 and MP 2 answered, MP 3 declined, MP 4 invited.
+- `/mps/<mp-1>`: "In their own words", the latest-quarter card and the explained bar. `/mps/<mp-1>/2026-q2`: the full answer.
+- `/mps/<mp-2>/2026-q2`: the refund line, and "Not described by the office".
+- `/mps/<mp-3>`: declined, with no comment from the site.
+- `/compare?mp=<mp-1>&mp=<mp-2>&mp=<mp-3>&mp=<mp-4>&quarter=2026-q2`: each office's words beside each figure, and any flags.
+- `/data`: download `explanations.csv` for the quarter.
+- `pnpm disclosure status <A>`: the same statuses, with what isn't described.
+- Optional, MP 2 again: change an amount and **Publish this update**. The quarter page shows version 2, with version 1 under "Earlier versions".
+
+Optional, to see "No response" without waiting 21 days, move the round's send date back (local test rounds only):
+
+```
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -c "update disclosure_rounds set invited_at = invited_at - interval '22 days' where id::text like '<A>%'"
+```
+
+MP 4 then shows "No response", and an answer given now is marked as after the deadline.
+
+**Quarter 2: Jul–Sep 2026**
+
+```
+pnpm disclosure prepare --source parliament --period 2026-07-01 --test-round
+pnpm disclosure invite <B> --send
+```
+
+Sending quarter 2 closes quarter 1: its answers can no longer be changed from the form, and its invitation links stop working.
+
+1. MP 1: sign in again. "Your office" lists both quarters; quarter 1 is closed. Answer quarter 2.
+2. MP 3: answer quarter 2 this time.
+3. MP 2 and MP 4: do nothing.
+
+Look:
+
+- `/mps/<mp-1>`: "Explained 2 of 2 quarters asked", and both quarters in the table.
+- `/mps/<mp-3>`: declined one quarter, answered the next.
+- `/responses`: both rounds; each round page has its own counts.
+- `/compare?mp=<mp-1>&mp=<mp-3>`: the quarter switcher moves between the two, and the chart over time shows both.
+- Try opening MP 1's quarter 1 invitation link from Mailpit: it's closed.
+
+**Clean up**
+
+```
+pnpm disclosure clear-test <B>
+pnpm disclosure clear-test <A>
+pnpm disclosure reset-test <B>
+pnpm disclosure reset-test <A>
+```
+
+`clear-test` deletes the rounds' answers, declines and drafts. `reset-test` puts each round back to unsent, which hides it from every public page. The rounds stay in the database, unsent, and the office sign-ins made for the test stay too; neither shows anywhere. Your MPs, terms and figures are never touched.
+
 ### An MP's office replies by email
 
 1. Check the reply's headers (in Gmail, "Show original"): it must come from the MP's official address or one of their delegates, and show `DKIM: PASS` and `SPF: PASS` for parliament.govt.nz. If either fails, confirm with the office by phone or a fresh email first.
@@ -171,7 +254,7 @@ Only for a legal or privacy problem, or an answer the office says it didn't send
 
 ```
 pnpm disclosure withdraw <round> <slug> --reason "Named a third party"
-pnpm disclosure delegate add <slug> <address> --name "Staff name"
+pnpm disclosure delegate add <slug> <address>
 pnpm disclosure delegate remove <slug> <address>
 ```
 

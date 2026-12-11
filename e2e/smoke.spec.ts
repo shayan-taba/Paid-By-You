@@ -7,6 +7,8 @@ const pages = [
   "/method",
   "/corrections",
   "/data",
+  "/compare",
+  "/compare?mp=test-mp-1&mp=test-mp-31",
   "/office/terms",
   "/responses",
   "/office/sign-in",
@@ -40,4 +42,25 @@ test("a download with a bad quarter explains what's wrong", async ({ request }) 
   const res = await request.get("/data/expenses.csv?quarter=Q3");
   expect(res.status()).toBe(400);
   expect(await res.text()).toContain("like 2026-q3");
+});
+
+test("compare shows the peer median, a flag and the office's words beside the figure", async ({
+  page,
+}) => {
+  await page.goto("/compare?mp=test-mp-1&mp=test-mp-31");
+  await expect(page.getByText("Over 2× the peer median").first()).toBeVisible();
+  await expect(page.getByText(/Median of 24 electorate MPs/).first()).toBeVisible();
+  await expect(page.getByText(/The office described \$20,000 of \$20,000/)).toBeVisible();
+  // A minister that quarter isn't asked about it.
+  await expect(page.getByText(/Median of 6 ministers/).first()).toBeVisible();
+});
+
+test("the expenses download carries peer medians and flags", async ({ request }) => {
+  const res = await request.get("/data/expenses.csv?mp=test-mp-1&quarter=2027-q1");
+  expect(res.status()).toBe(200);
+  const [header, row] = (await res.text()).replace("\uFEFF", "").split("\r\n");
+  const cols = header!.split(",");
+  const values = row!.split(",");
+  expect(values[cols.indexOf("peer_group")]).toBe("electorate MPs");
+  expect(values[cols.indexOf("travel_over_2x_peer_median")]).toBe("yes");
 });

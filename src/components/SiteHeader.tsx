@@ -6,6 +6,7 @@ const HOW_IT_WORKS = [
   ["/about", "Overview"],
   ["/method", "Method"],
   ["/corrections", "Corrections"],
+  ["/data", "Download data"],
 ] as const;
 
 export function SiteHeader() {
@@ -39,8 +40,8 @@ export function SiteHeader() {
               </AppLink>
             </li>
             <li>
-              <AppLink href="/data" underline="hover" color="text.primary">
-                Data
+              <AppLink href="/compare" underline="hover" color="text.primary">
+                Compare
               </AppLink>
             </li>
             <NavMenu label="How it works" href="/about" items={HOW_IT_WORKS} />

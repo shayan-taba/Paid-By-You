@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
@@ -20,7 +22,8 @@ const KIND_CLASSES: Record<CorrectionKind, string> = {
   site: "border-[#D5D9DE] bg-white text-[#4A525C]",
 };
 
-export default async function CorrectionsPage() {
+async function CorrectionsPageContent() {
+  await connection();
   const corrections = await getCorrections();
   return (
     <div className="max-w-3xl">
@@ -82,5 +85,14 @@ export default async function CorrectionsPage() {
         </ol>
       )}
     </div>
+  );
+}
+
+// Reads the database at request time, not at build, so the build needs no database.
+export default function CorrectionsPage() {
+  return (
+    <Suspense fallback={<p>Loading…</p>}>
+      <CorrectionsPageContent />
+    </Suspense>
   );
 }

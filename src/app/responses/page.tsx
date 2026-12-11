@@ -1,9 +1,12 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
 import { RoundResponses } from "@/components/disclosure/RoundResponses";
 import { FIRST_ROUND } from "@/lib/data/public-model";
 import { getRoundResponses, getSentRounds } from "@/lib/data/responses";
+import { readSort } from "@/lib/data/responses-model";
 import { formatPeriod } from "@/lib/format";
 
 export const metadata: Metadata = {
@@ -11,7 +14,9 @@ export const metadata: Metadata = {
   description: "Which MPs explained their expenses each quarter, by MP and by party.",
 };
 
-export default async function ResponsesPage() {
+async function ResponsesPageContent({ searchParams }: PageProps<"/responses">) {
+  await connection();
+  const { sort, dir } = await searchParams;
   const rounds = await getSentRounds();
   const latest = rounds[0];
   if (!latest) {
@@ -30,5 +35,14 @@ export default async function ResponsesPage() {
     );
   }
   const rows = await getRoundResponses(latest.id);
-  return <RoundResponses round={latest} rounds={rounds} rows={rows} />;
+  return <RoundResponses round={latest} rounds={rounds} rows={rows} sort={readSort(sort, dir)} />;
+}
+
+// Reads the database at request time, not at build, so the build needs no database.
+export default function ResponsesPage(props: PageProps<"/responses">) {
+  return (
+    <Suspense fallback={<p>Loading…</p>}>
+      <ResponsesPageContent {...props} />
+    </Suspense>
+  );
 }

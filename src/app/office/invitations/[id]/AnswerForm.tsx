@@ -290,9 +290,7 @@ export function AnswerForm({
             value={form.family_trips}
             onChange={(e) => setForm({ ...form, family_trips: e.target.value })}
             error={!!err("family_trips")}
-            helperText={
-              err("family_trips") ?? "A whole number. Leave blank if you'd rather not say."
-            }
+            helperText={err("family_trips") ?? "A whole number, such as 0 or 2."}
             slotProps={{ htmlInput: { inputMode: "numeric" } }}
             className="w-full sm:w-96"
           />
@@ -574,7 +572,7 @@ function LinesQuestion({
         {mine.map(({ r, i }, n) => {
           const key = `blocks.${block.group}.entries.${i}`;
           // Expenses and refunds are numbered separately, as people count them.
-          const kind = r.refund ? "Refund" : "Expense";
+          const kind = r.refund ? "Refund or adjustment" : "Expense";
           const nth = mine.slice(0, n + 1).filter((x) => !!x.r.refund === !!r.refund).length;
           const count = (field: "trips" | "nights", label: string, hint: string) => (
             <TextField
@@ -604,11 +602,12 @@ function LinesQuestion({
                   >
                     −
                   </span>
-                  Refund: money paid back, taken off what&apos;s explained
+                  Refund or adjustment: money paid back or corrected, taken off what&apos;s
+                  explained
                 </p>
               )}
               <TextField
-                label={r.refund ? "Refund amount ($)" : "Amount ($)"}
+                label={r.refund ? "Amount taken off ($)" : "Amount ($)"}
                 value={r.amount}
                 onChange={(e) => setRow(i, { amount: e.target.value })}
                 error={!!err(`${key}.amount_cents`)}
@@ -727,13 +726,13 @@ function LinesQuestion({
           >
             Add an expense
           </Button>
-          {/* Quieter: most figures have no refund in them. */}
+          {/* Quieter: most figures have no refund or adjustment in them. */}
           <Button
             size="small"
             className="min-h-11"
             onClick={() => setRows([...bf.rows, emptyRow(part ?? "", true)])}
           >
-            Add a refund
+            Add a refund or adjustment
           </Button>
         </div>
       ) : (

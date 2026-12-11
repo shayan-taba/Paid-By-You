@@ -102,10 +102,8 @@ export async function withdrawAnswer(
   };
 }
 
-const staffSchema = z.object({
-  name: z.string().trim().min(1, "Enter their name").max(100),
-  email: emailSchema.shape.email,
-});
+// Staff are identified by their work address only: no names are kept (ADR-010).
+const staffSchema = z.object({ email: emailSchema.shape.email });
 
 /**
  * The MP adds a staff member, who then signs in with their own address and a code (ADR-003,
@@ -113,7 +111,7 @@ const staffSchema = z.object({
  * caller is the MP, then inserts the membership with the MP's own session, under RLS.
  */
 export async function addStaff(mpId: string, form: FormData): Promise<ActionResult> {
-  const parsed = staffSchema.safeParse({ name: form.get("name"), email: form.get("email") });
+  const parsed = staffSchema.safeParse({ email: form.get("email") });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]!.message };
   const db = await createClient();
   const { data: isMp } = await db.rpc("is_mp_self", { target_mp: mpId });
@@ -141,7 +139,6 @@ export async function addStaff(mpId: string, form: FormData): Promise<ActionResu
     mp_id: mpId,
     role: "staff",
     email: parsed.data.email,
-    display_name: parsed.data.name,
     added_by: me?.claims.sub,
   });
   if (error) {
@@ -164,7 +161,7 @@ export async function addStaff(mpId: string, form: FormData): Promise<ActionResu
         replyTo: contact,
         subject: "You can now answer for your MP's office on Paid By You",
         text: [
-          `Kia ora ${parsed.data.name},`,
+          "Kia ora,",
           "",
           `${String(me?.claims.email)} has added you to their office on Paid By You, so you can answer the quarterly questions about their published expenses.`,
           "",
@@ -180,7 +177,7 @@ export async function addStaff(mpId: string, form: FormData): Promise<ActionResu
       // The access works without the notice; the MP can tell them.
     }
   }
-  return { ok: true, message: `${parsed.data.name} can now sign in with ${parsed.data.email}.` };
+  return { ok: true, message: `${parsed.data.email} can now sign in.` };
 }
 
 export async function removeStaff(mpId: string, userId: string): Promise<ActionResult> {

@@ -20,7 +20,7 @@ async function Team({ mpId }: { mpId: string }) {
     db.from("mps_public").select("full_name").eq("id", mpId).maybeSingle(),
     db
       .from("office_members")
-      .select("user_id, role, display_name, email, created_at")
+      .select("user_id, role, email, created_at")
       .eq("mp_id", mpId)
       .is("revoked_at", null)
       .order("created_at"),
@@ -47,16 +47,16 @@ async function Team({ mpId }: { mpId: string }) {
               className="flex items-center justify-between gap-4 rounded border border-[#D5D9DE] p-4"
             >
               <span>
-                <span className="block font-semibold">{s.display_name ?? s.email}</span>
+                <span className="block font-semibold">{s.email}</span>
                 <span className="block text-[0.9375rem] text-[#4A525C]">
-                  {s.email} · added {formatNzDate(s.created_at as string)}
+                  Added {formatNzDate(s.created_at as string)}
                 </span>
               </span>
               {isMp && (
                 <RemoveStaffButton
                   mpId={mpId}
                   userId={s.user_id as string}
-                  name={(s.display_name ?? s.email) as string}
+                  name={s.email as string}
                 />
               )}
             </li>

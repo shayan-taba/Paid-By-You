@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
@@ -7,7 +9,8 @@ import { ordinal } from "@/lib/format";
 
 export const metadata: Metadata = { title: "MPs" };
 
-export default async function MpsPage() {
+async function MpsPageContent() {
+  await connection();
   const all = await getDirectory();
   const current = all.filter((m) => m.current);
   const parliament = current.reduce((n, m) => Math.max(n, m.lastParliament ?? 0), 0);
@@ -23,5 +26,14 @@ export default async function MpsPage() {
       </Typography>
       <MpDirectory mps={current} />
     </>
+  );
+}
+
+// Reads the database at request time, not at build, so the build needs no database.
+export default function MpsPage() {
+  return (
+    <Suspense fallback={<p>Loading…</p>}>
+      <MpsPageContent />
+    </Suspense>
   );
 }

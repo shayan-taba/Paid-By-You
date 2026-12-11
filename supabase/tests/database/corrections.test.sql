@@ -12,6 +12,10 @@ insert into public.releases (id, source, period_start, period_end, version, xlsx
 insert into public.releases (id, source, period_start, period_end, version, xlsx_url, xlsx_sha256, supersedes) values
   ('c3000000-0000-0000-0000-000000000002', 'parliament', '2033-01-01', '2033-03-31', 2,
    'https://example.org/co2.xlsx', repeat('b', 64), 'c3000000-0000-0000-0000-000000000001');
+-- A release is published only with its figures.
+insert into public.expense_lines (release_id, mp_id, column_id, amount_cents, reported_party, reported_name, source_row)
+values ('c3000000-0000-0000-0000-000000000002', 'b3000000-0000-0000-0000-000000000001',
+        (select id from public.expense_columns order by id limit 1), 100, 'Example', 'A, CO', 1);
 
 select throws_ok($$update public.releases set published_at = now()
                    where id = 'c3000000-0000-0000-0000-000000000002'$$,

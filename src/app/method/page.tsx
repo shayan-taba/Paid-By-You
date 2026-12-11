@@ -5,6 +5,7 @@ import { AppLink } from "@/components/AppLink";
 import { DisclosurePanel } from "@/components/disclosure/DisclosurePanel";
 import { ExplainedBar } from "@/components/disclosure/ExplainedBar";
 import { NotDescribed } from "@/components/disclosure/NotDescribed";
+import { MIN_PEERS } from "@/lib/data/compare-model";
 import { formatDollars } from "@/lib/format";
 
 export const metadata: Metadata = {
@@ -163,36 +164,34 @@ export default function MethodPage() {
           How figures are flagged
         </Typography>
         <Typography className="mb-4 max-w-3xl">
-          A flag marks a figure that is well above what&apos;s usual, so it&apos;s easy to find. It
-          isn&apos;t a finding that anything is wrong: an MP with a far-flung electorate, or a busy
-          select committee, can have good reasons. A figure is flagged when either rule is met.
+          Every figure on the <AppLink href="/compare">compare page</AppLink> is shown beside the
+          median for comparable MPs that quarter. A flag marks a figure that is well above that
+          median, so it&apos;s easy to find. It isn&apos;t a finding that anything is wrong: an MP
+          with a far-flung electorate, or a busy select committee, can have good reasons. Where the
+          office has explained its figures, what it said is shown beside the flag.
         </Typography>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="rounded border border-[#D5D9DE] p-5">
-            <p className="mt-0 mb-1 text-[0.8125rem] font-semibold tracking-wide text-[#4A525C] uppercase">
-              Rule 1
-            </p>
-            <p className="mt-0 mb-2 font-semibold">
-              More than twice the median for comparable MPs that quarter
-            </p>
-            <p className="m-0 text-[0.9375rem]">
-              Comparable means the same category and the same source, among MPs with a figure above
-              zero: electorate MPs with electorate MPs, list MPs with list MPs. Ministers&apos; DIA
-              figures are compared with other ministers only.
-            </p>
-          </div>
-          <div className="rounded border border-[#D5D9DE] p-5">
-            <p className="mt-0 mb-1 text-[0.8125rem] font-semibold tracking-wide text-[#4A525C] uppercase">
-              Rule 2
-            </p>
-            <p className="mt-0 mb-2 font-semibold">
-              More than twice the MP&apos;s own median over their previous 4 quarters
-            </p>
-            <p className="m-0 text-[0.9375rem]">
-              The same category and source, using the latest published version of each earlier
-              quarter. An MP with no earlier quarters is only compared by rule 1.
-            </p>
-          </div>
+        <div className="max-w-3xl rounded border border-[#D5D9DE] p-5">
+          <p className="mt-0 mb-2 font-semibold">
+            Flagged: more than twice the median for comparable MPs that quarter
+          </p>
+          <ul className="m-0 flex flex-col gap-1.5 pl-5 text-[0.9375rem]">
+            <li>
+              Comparable means the same category and the same source. Electorate MPs are compared
+              with electorate MPs and list MPs with list MPs, by the seat they held that quarter,
+              not the one they hold now. Ministers&apos; DIA figures are compared with other
+              ministers only.
+            </li>
+            <li>
+              The median is the middle figure among MPs with a figure above zero, from the latest
+              version of each release. MPs with nil are left out, so, for example, MPs who live near
+              Wellington and claim no Wellington accommodation don&apos;t pull the median down.
+            </li>
+            <li>
+              A group needs at least {MIN_PEERS} MPs with a figure above zero before anything is
+              flagged. Smaller groups still show their median, labelled as a small group.
+            </li>
+            <li>Totals aren&apos;t flagged, only the categories that make them up.</li>
+          </ul>
         </div>
 
         <figure className="m-0 mt-6 max-w-3xl rounded border border-[#D5D9DE] p-5">
@@ -228,11 +227,17 @@ export default function MethodPage() {
         </figure>
 
         <Typography className="mt-4 max-w-3xl">
-          Flags are worked out by the database when each quarter&apos;s questions are prepared, and
-          stored with the rule that was met. They will appear on the quarter report and compare
-          pages, with a link back here. They aren&apos;t shown on MP pages, and offices aren&apos;t
-          asked about them: every line of an answer already says what the money was for. The
-          threshold is a starting point and may change. Any change will be dated on this page.
+          Flags are worked out by the database, the same way for the compare page, the data
+          downloads and the questions sent to offices. Offices aren&apos;t asked about flags: every
+          line of an answer already says what the money was for. The threshold is a starting point
+          and may change. Any change will be dated on this page.
+        </Typography>
+        <Typography className="mt-3 max-w-3xl text-[0.9375rem]" color="text.secondary">
+          Changed 11 December 2026: flags are now shown, on the compare page. A second rule (more
+          than twice the MP&apos;s own median over their previous 4 quarters) was dropped, because
+          it marked changes of role rather than any comparison with other MPs; the compare
+          page&apos;s chart over time shows an MP&apos;s own history instead. Peer groups now use
+          the seat held that quarter, and groups of fewer than {MIN_PEERS} raise no flag.
         </Typography>
       </section>
 
@@ -296,7 +301,9 @@ export default function MethodPage() {
           <Typography>
             Parliament publishes one figure per MP per quarter. A quarter with an election in it,
             such as October to December 2026, covers two Parliaments and can&apos;t be split between
-            them, so it&apos;s shown whole and labelled as spanning the election.
+            them, so it&apos;s shown whole and labelled as spanning the election. For comparisons,
+            an MP who changed seat at the election counts by the seat they held at the end of the
+            quarter.
           </Typography>
         </section>
       </div>

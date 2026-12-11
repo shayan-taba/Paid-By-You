@@ -5,6 +5,7 @@ import {
   buildSpending,
   allNil,
   coveredByDia,
+  ministerDuring,
   latestQuarter,
   quarterByKey,
   quarterKey,
@@ -189,6 +190,23 @@ describe("buildSpending", () => {
   it("explains a nil parliamentary quarter when DIA paid", () => {
     const p = result.find((q) => q.source === "parliament")!;
     expect(coveredByDia(p, result)).toBe(true);
+  });
+});
+
+describe("ministerDuring", () => {
+  const q = (source: QuarterFigures["source"], start: string, end: string, total: number) =>
+    ({ source, periodStart: start, periodEnd: end, groups: { total } }) as QuarterFigures;
+  const left = q("parliament", "2027-01-01", "2027-03-31", 900000);
+
+  it("is true for a Parliament quarter with DIA figures that aren't nil", () => {
+    expect(ministerDuring(left, [left, q("executive", "2027-01-01", "2027-03-31", 1)])).toBe(true);
+  });
+
+  it("is false with nil DIA figures, DIA figures for another quarter, or for DIA itself", () => {
+    const dia = q("executive", "2026-10-01", "2026-12-31", 500);
+    expect(ministerDuring(left, [left, q("executive", "2027-01-01", "2027-03-31", 0)])).toBe(false);
+    expect(ministerDuring(left, [left, dia])).toBe(false);
+    expect(ministerDuring(dia, [dia])).toBe(false);
   });
 });
 

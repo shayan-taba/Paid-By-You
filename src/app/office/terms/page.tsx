@@ -46,11 +46,12 @@ const SECTIONS: { id: string; heading: string; points: ReactNode[] }[] = [
     ],
   },
   {
-    id: "voluntary",
-    heading: "Answering is voluntary",
+    id: "declining",
+    heading: "Declining or not answering",
     points: [
-      "You don't have to answer. This is not a request under the Official Information Act.",
-      "If you decline or don't answer by the deadline, the figures show “Declined” or “No response”, plainly and without judgement.",
+      "You can decline instead of answering. The figures then show “Declined” for that quarter.",
+      "If there's no answer by the deadline, they show “No response”.",
+      "Both are shown plainly, without comment from us.",
       "You can still answer after the deadline. The answer is then marked as after the deadline.",
     ],
   },
@@ -70,7 +71,7 @@ const SECTIONS: { id: string; heading: string; points: ReactNode[] }[] = [
       "Sign in with the MP's official address, or a staff address the MP has added, and a 6-digit code. There are no passwords.",
       "We never ask for a password, payment or bank details, and invitations never have attachments.",
       "The MP can add or remove staff at any time.",
-      "Unsubmitted drafts are never published, and are deleted 90 days after a quarter closes. Staff details are deleted 90 days after their access ends. Sign-in records are kept for 12 months.",
+      "Unsubmitted drafts are never published, and are deleted 90 days after a quarter closes. For staff we keep only their work email address, deleted 90 days after their access ends. Sign-in records are kept for 12 months.",
     ],
   },
 ];
@@ -83,14 +84,14 @@ export default function OfficeTermsPage() {
         Terms for MPs&apos; offices
       </Typography>
       <Typography className="mb-6" color="text.secondary">
-        How your answers are published, changed and kept. Last updated 10 December 2026.
+        How your answers are published, changed and kept. Last updated 11 December 2026.
       </Typography>
 
       <DisclosurePanel label="In short" className="mb-10">
         <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
           <li>Your answer is published exactly as written, labelled as your own words.</li>
           <li>You can update or withdraw it until the next quarter&apos;s questions go out.</li>
-          <li>Answering is voluntary. Not answering is shown plainly, never as a judgement.</li>
+          <li>If you decline or don&apos;t answer, the page says so plainly, without comment.</li>
         </ul>
       </DisclosurePanel>
 

@@ -125,10 +125,10 @@ function lineFields(group: ExpenseGroup, part?: TravelPart): string[] {
 
 const linesIntro = `Up to ${MAX_ENTRIES} expenses, each like this (copy it for each one):`;
 
-/** A refund within a figure: optional, typed as a positive amount after the fixed minus. */
+/** A refund or adjustment within a figure: optional, typed as a positive amount after the fixed minus. */
 const refundFields = [
-  "   Any refund (only if money was paid back; it's taken off what's explained):",
-  "      Refund amount: −$",
+  "   Any refund or adjustment (only if money was paid back or corrected; it's taken off what's explained):",
+  "      Amount taken off: −$",
   "      In your own words:",
 ];
 
@@ -226,8 +226,8 @@ export function invitationEmail(e: InvitationEmail, from: Sender): Rendered {
   ];
 
   const greeting = `Kia ora ${e.mpName} MP,`;
-  const voluntary =
-    "Answering is voluntary, and this is not a request under the Official Information Act.";
+  // One factual line about declining: what happens, not permission to skip (ADR-002).
+  const decline = `You can also decline, online or by replying to this email. Your figures then show "Declined" for ${period}.`;
   const onlineHow =
     "The page shows your figures and the questions below. To save or submit, you'll be emailed a 6-digit code. There's no account or password.";
   const replyHow =
@@ -238,13 +238,13 @@ export function invitationEmail(e: InvitationEmail, from: Sender): Rendered {
   const guidance = [
     `Type of work, for each expense: ${PURPOSES[e.source]}.`,
     `"In your own words" is optional, but please add it wherever it helps explain the figure, and always when the type of work is "other" (up to ${MAX_DETAIL} characters).`,
-    "Leave out any question you'd rather not answer.",
+    "A question left blank is shown as not answered.",
   ];
   const specifics =
     "Readers will look for specifics, so please include the detail that explains each figure, such as the dates and places of past trips. The only exception is anything that could put someone's safety or privacy at risk: leave out upcoming travel, home addresses and the names of family or staff.";
   const next = `Your answer is published exactly as written, labelled as your office's own words. You can update or withdraw it until the next quarter's questions go out. You can still answer after ${nzDate(e.deadline)}, and the answer is then marked as after the deadline.`;
   const terms = `Terms for offices: ${from.siteUrl}/office/terms`;
-  const staff = `If a staff member will answer, you can add them after signing in, or reply with their name and address and ${v.weWill} add them.`;
+  const staff = `If a staff member will answer, you can add them after signing in, or reply with their work email address and ${v.weWill} add them.`;
   const genuine = `The link only goes to ${from.siteUrl}. ${cap(v.weWill)} never ask for a password, payment or bank details, and there are no attachments. If you'd like to check this email is genuine, write to ${from.contact}, or see who runs the site at ${from.siteUrl}/about.`;
   const questionsLine = `Questions: reply to this email or write to ${from.contact}.`;
   const signOff = ["Ngā mihi,", v.signOff, `Paid By You, ${from.siteUrl}`];
@@ -254,7 +254,7 @@ export function invitationEmail(e: InvitationEmail, from: Sender): Rendered {
     "",
     ...intro,
     "",
-    voluntary,
+    decline,
     "",
     "HOW TO ANSWER",
     "",
@@ -288,13 +288,12 @@ export function invitationEmail(e: InvitationEmail, from: Sender): Rendered {
   ].join("\n");
 
   const html = H.layout({
-    kicker: "Paid By You",
     title: `Your ${period} expenses`,
     body: [
       H.p(greeting),
       ...intro.filter(Boolean).map((t) => H.p(t)),
-      H.callout(
-        `<strong>Voluntary.</strong> ${H.esc(voluntary.replace(/^Answering is voluntary, and t/, "T"))}`,
+      H.raw(
+        `<strong>You can also decline</strong>, online or by replying to this email. Your figures then show "Declined" for ${H.esc(period)}.`,
       ),
       H.h2("Your figures"),
       H.figures([
@@ -310,8 +309,8 @@ export function invitationEmail(e: InvitationEmail, from: Sender): Rendered {
         })),
       ]),
       H.h2("How to answer"),
-      H.button("Answer online", e.link),
-      H.p(onlineHow, "color:#4A525C;font-size:14px;"),
+      H.link("Answer online (recommended)", e.link),
+      H.p(onlineHow),
       H.p(replyHow),
       H.p(published),
       H.h2(questionsTitle),
@@ -326,7 +325,7 @@ export function invitationEmail(e: InvitationEmail, from: Sender): Rendered {
       H.p(staff),
       H.p(genuine, "color:#4A525C;font-size:14px;"),
       H.p(questionsLine),
-      H.p(signOff.join("\n"), "white-space:pre-line;margin-bottom:0;"),
+      H.lines(signOff, "margin-bottom:0;"),
     ].join("\n"),
   });
 
@@ -365,7 +364,7 @@ export function reminderEmail(
     "",
     `Online answers appear publicly next to your published figures as soon as they're submitted. MPs who haven't answered by ${nzDate(e.deadline)} are shown as "No response".`,
     "",
-    "Answering is voluntary, and this is not a request under the Official Information Act.",
+    `You can also decline, online or by replying to ${v.our} first email. Your figures then show "Declined" for ${period}.`,
     "",
     `Questions: ${from.contact}`,
     "",
@@ -378,13 +377,12 @@ export function reminderEmail(
   const paras = text.split("\n\n").filter((t) => !t.startsWith("Online: "));
   const [first, ...rest] = paras;
   const html = H.layout({
-    kicker: "Paid By You",
     title: `Reminder: your ${period} expenses`,
     body: [
       ...[first!, rest[0]!].map((t) => H.p(t)),
-      H.button("Answer online", e.link),
+      H.link("Online", e.link),
       ...rest.slice(1, -1).map((t) => H.p(t)),
-      H.p(rest.at(-1)!, "white-space:pre-line;margin-bottom:0;"),
+      H.lines(rest.at(-1)!.split("\n"), "margin-bottom:0;"),
     ].join("\n"),
   });
   return { subject: `Reminder: your ${period} expenses`, text, html };

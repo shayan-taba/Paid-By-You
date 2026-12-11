@@ -80,7 +80,7 @@ describe("AnswerBlocks with refund lines", () => {
         }}
       />,
     );
-    expect(screen.getByText("Refund")).toBeVisible();
+    expect(screen.getByText("Refund or adjustment")).toBeVisible();
     expect(screen.getByText("−$200")).toBeVisible();
     expect(screen.getByText("Hotel refunded a cancelled night.")).toBeVisible();
     expect(screen.getByText(/80% explained/)).toBeVisible();
