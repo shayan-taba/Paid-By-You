@@ -1,18 +1,35 @@
 /**
- * Invitation and reminder emails (ADR-002, ADR-003 design rules, ADR-017). Plain text, no
- * attachments, no tracking or shortened links, the same sender every time. The tone is calm
+ * Invitation and reminder emails (ADR-002, ADR-003 design rules, ADR-017). Plain text, with a
+ * light HTML version alongside (email-html.ts). No attachments, images, tracking or shortened
+ * links, the same sender every time. The tone is calm
  * and factual: it says what happens, never threatens.
  */
 import { type ExpenseGroup, type ExpenseSource } from "../../src/lib/data/expense-columns";
 import { formatPeriod } from "../../src/lib/format";
+import * as H from "./email-html";
+import { formatDollars } from "../../src/lib/format";
 import {
-  ASKED_GROUPS,
+  ARRANGEMENT_CHOICES,
+  ENTRY_FIELDS,
   EXAMPLES,
   INFO_GROUPS,
+  MAX_DETAIL,
+  MAX_ENTRIES,
   QUESTION_NAMES,
+  regionsLabel,
+  TRAVEL_PARTS,
+  WELLINGTON_QUESTION,
   type TravelPart,
 } from "../../src/lib/validation/answer";
-import { infoLine, questionHeading, questionLines } from "../../src/lib/validation/questions";
+import {
+  infoLine,
+  NEGATIVE_NOTE,
+  notAskedGroups,
+  notAskedLines,
+  notAskedText,
+  questionHeading,
+  type Adjustment,
+} from "../../src/lib/validation/questions";
 
 export type Block = {
   group: ExpenseGroup;
@@ -30,6 +47,8 @@ export type InvitationEmail = {
   deadline: Date;
   link: string;
   blocks: Block[];
+  /** Figures below zero (refunds or adjustments), which aren't asked about. */
+  adjustments?: Adjustment[];
   firstOfTerm: boolean;
   answeredSoFar?: number;
 };
@@ -85,48 +104,109 @@ function example(key: string): string[] {
     : [];
 }
 
-function blockQuestion(b: Block, source: ExpenseSource): string[] {
-  const lines = [questionHeading(b), ...questionLines(b).map((l) => `   ${l}`)];
-  if (b.group === "travel") {
-    const firstPart = b.parts?.find((p) => p.officialCents > 0)?.part;
-    lines.push(...example(firstPart ? `travel:${firstPart}` : "travel"));
-    if (source === "executive") {
-      lines.push("   Roughly what share was for the minister, staff and spouse?");
+const STAY_CHOICES = "own home, rented, hotel or other";
+
+/**
+ * The blank fields for one line, to copy into a reply. Labels match the online form, so a
+ * reply in this shape can be entered field by field; anything else is read by hand.
+ */
+function lineFields(group: ExpenseGroup, part?: TravelPart): string[] {
+  const f = ENTRY_FIELDS[group];
+  return [
+    "Amount: $",
+    "Type of work:",
+    ...(f.trips ? ["Number of trips:"] : []),
+    ...(f.nights ? ["Number of nights:"] : []),
+    ...(f.arrangement ? [`Type of stay (${STAY_CHOICES}):`] : []),
+    ...(f.regions ? [`${regionsLabel(group, part)}:`] : []),
+    "In your own words:",
+  ].map((l) => `      ${l}`);
+}
+
+const linesIntro = `Up to ${MAX_ENTRIES} expenses, each like this (copy it for each one):`;
+
+/** A refund within a figure: optional, typed as a positive amount after the fixed minus. */
+const refundFields = [
+  "   Any refund (only if money was paid back; it's taken off what's explained):",
+  "      Refund amount: −$",
+  "      In your own words:",
+];
+
+/** One figure as a fill-in section: the question, blank fields, then a worked example. */
+function blockForm(b: Block, source: ExpenseSource): string[] {
+  const lines = [questionHeading(b)];
+  if (b.group === "accommodation_wellington") {
+    const options = Object.values(ARRANGEMENT_CHOICES).map(
+      (c) => c.charAt(0).toLowerCase() + c.slice(1),
+    );
+    const choices = `${options.slice(0, -1).join(", ")} or ${options.at(-1)}`;
+    lines.push(
+      `   ${WELLINGTON_QUESTION} (${choices}):`,
+      '   Anything else worth knowing (optional, needed for "something else"):',
+      "   One answer covers the whole figure.",
+    );
+  } else if (b.group === "travel" && b.parts?.length) {
+    for (const p of b.parts) {
+      const name = TRAVEL_PARTS[p.part];
+      if (p.officialCents < 0) {
+        lines.push(
+          `   ${name}: ${notAskedText(p.officialCents)}.`,
+          "      About the refund (optional):",
+        );
+      } else if (p.officialCents === 0) {
+        lines.push(`   ${name}: ${notAskedText(0)}.`);
+      } else {
+        const vip =
+          p.vipCents > 0 ? ` (includes ${formatDollars(p.vipCents)} of VIP transport)` : "";
+        lines.push(
+          `   ${name}: ${formatDollars(p.officialCents)}${vip}. ${linesIntro}`,
+          ...lineFields(b.group, p.part),
+          ...refundFields.map((l) => `   ${l}`),
+        );
+      }
     }
-  } else if (b.group === "accommodation_other") {
-    lines.push(...example("accommodation_other"));
+    const firstPart = b.parts.find((p) => p.officialCents > 0)?.part;
+    if (firstPart) lines.push(...example(`travel:${firstPart}`));
+  } else {
+    lines.push(`   ${linesIntro}`, ...lineFields(b.group), ...refundFields, ...example(b.group));
+  }
+  if (b.group === "travel" && source === "executive") {
+    lines.push("   Roughly what share was for the minister, staff and spouse:");
   }
   return lines;
 }
 
-export function invitationEmail(
-  e: InvitationEmail,
-  from: Sender,
-): { subject: string; text: string } {
+export type Rendered = { subject: string; text: string; html: string };
+
+export function invitationEmail(e: InvitationEmail, from: Sender): Rendered {
   const period = formatPeriod(e.periodStart, e.periodEnd);
   const which = e.source === "executive" ? "ministerial (DIA)" : "Parliamentary Service";
   const questions: string[] = [];
   const asked = e.blocks.filter((b) => !INFO_GROUPS.includes(b.group));
   const info = e.blocks.filter((b) => INFO_GROUPS.includes(b.group));
-  asked.forEach((b, i) => {
-    const [first, ...rest] = blockQuestion(b, e.source);
-    questions.push(`${i + 1}. ${first}`, ...rest);
+  // Each question as a heading and its fill-in lines, shared by the text and HTML versions.
+  const forms: { heading: string; lines: string[] }[] = asked.map((b, i) => {
+    const [first, ...rest] = blockForm(b, e.source);
+    return { heading: `${i + 1}. ${first}`, lines: rest };
   });
-  const nil = ASKED_GROUPS.filter((g) => !asked.some((b) => b.group === g));
-  if (nil.length || info.length) {
-    questions.push("");
-    if (nil.length) {
-      questions.push(
-        `Nil this quarter, so nothing to explain: ${nil.map((g) => QUESTION_NAMES[g]).join(", ")}.`,
-      );
-    }
-    questions.push(...info.map(infoLine), "");
-  }
+  const notAsked = [...notAskedLines(asked, e.adjustments), ...info.map(infoLine)];
+  const extras: { heading: string; lines: string[] }[] = [];
   let n = asked.length;
   if (e.source === "parliament") {
-    questions.push(`${++n}. Family travel: how many trips did family members take this quarter?`);
+    extras.push({
+      heading: `${++n}. Family travel`,
+      lines: ["   Number of trips family members took this quarter:"],
+    });
   }
-  questions.push(`${++n}. Anything you'd like readers to know about these figures? (optional)`);
+  extras.push({
+    heading: `${++n}. A note for readers (optional)`,
+    lines: ["   Anything you'd like readers to know about these figures:"],
+  });
+  for (const f of forms) questions.push(f.heading, ...f.lines, "");
+  if (notAsked.length) questions.push(...notAsked, "");
+  extras.forEach((f, i) =>
+    questions.push(f.heading, ...f.lines, ...(i < extras.length - 1 ? [""] : [])),
+  );
 
   const publisher =
     e.source === "executive"
@@ -145,50 +225,125 @@ export function invitationEmail(
     `Readers see your answers next to your figures once they're published. Any amount you haven't described is shown as "not described by the office". If there's no answer by ${nzDate(e.deadline)}, your figures are marked "No response".`,
   ];
 
+  const greeting = `Kia ora ${e.mpName} MP,`;
+  const voluntary =
+    "Answering is voluntary, and this is not a request under the Official Information Act.";
+  const onlineHow =
+    "The page shows your figures and the questions below. To save or submit, you'll be emailed a 6-digit code. There's no account or password.";
+  const replyHow =
+    "Or reply to this email. Copy the questions below into your reply and fill in what you can. Plain sentences are fine too: every emailed reply is read and entered by hand, so it can take a few days to appear.";
+  const published =
+    "Online answers are published the moment you submit them, and you can correct them yourself.";
+  const questionsTitle = `The questions: your ${which} figures for ${period}`;
+  const guidance = [
+    `Type of work, for each expense: ${PURPOSES[e.source]}.`,
+    `"In your own words" is optional, but please add it wherever it helps explain the figure, and always when the type of work is "other" (up to ${MAX_DETAIL} characters).`,
+    "Leave out any question you'd rather not answer.",
+  ];
+  const specifics =
+    "Readers will look for specifics, so please include the detail that explains each figure, such as the dates and places of past trips. The only exception is anything that could put someone's safety or privacy at risk: leave out upcoming travel, home addresses and the names of family or staff.";
+  const next = `Your answer is published exactly as written, labelled as your office's own words. You can update or withdraw it until the next quarter's questions go out. You can still answer after ${nzDate(e.deadline)}, and the answer is then marked as after the deadline.`;
+  const terms = `Terms for offices: ${from.siteUrl}/office/terms`;
+  const staff = `If a staff member will answer, you can add them after signing in, or reply with their name and address and ${v.weWill} add them.`;
+  const genuine = `The link only goes to ${from.siteUrl}. ${cap(v.weWill)} never ask for a password, payment or bank details, and there are no attachments. If you'd like to check this email is genuine, write to ${from.contact}, or see who runs the site at ${from.siteUrl}/about.`;
+  const questionsLine = `Questions: reply to this email or write to ${from.contact}.`;
+  const signOff = ["Ngā mihi,", v.signOff, `Paid By You, ${from.siteUrl}`];
+
   const text = [
-    `Kia ora ${e.mpName} MP,`,
+    greeting,
     "",
     ...intro,
     "",
-    "Answering is voluntary, and this is not a request under the Official Information Act.",
+    voluntary,
     "",
     "HOW TO ANSWER",
     "",
     `Online (recommended): ${e.link}`,
-    "The page shows your figures and the questions below. To save or submit, you'll be emailed a 6-digit code. There's no account or password.",
+    onlineHow,
     "",
-    "Or simply reply to this email with your answers.",
+    replyHow,
     "",
-    "Online answers are published the moment you submit them, and you can correct them yourself. Emailed replies are entered by hand, so they can take a few days to appear.",
+    published,
     "",
-    `The link only goes to ${from.siteUrl}. ${cap(v.weWill)} never ask for a password, payment or bank details, and there are no attachments. If you'd like to check this email is genuine, write to ${from.contact}, or see who runs the site at ${from.siteUrl}/about.`,
+    questionsTitle.toUpperCase(),
     "",
-    `If a staff member will answer, you can add them after signing in, or reply with their name and address and ${v.weWill} add them.`,
-    "",
-    `THE QUESTIONS: YOUR ${which.toUpperCase()} FIGURES FOR ${period.toUpperCase()}`,
+    ...guidance,
     "",
     ...questions,
     "",
-    `Purposes: ${PURPOSES[e.source]}.`,
-    "",
-    '"What it was for" is optional on each line, but please add it wherever it helps explain the figure, and always when the purpose is "other" (up to 200 characters).',
-    "",
-    "You can answer some questions and leave others.",
-    "",
-    "Readers will look for specifics, so please include the detail that explains each figure, such as the dates and places of past trips. The only exception is anything that could put someone's safety or privacy at risk: leave out upcoming travel, home addresses and the names of family or staff.",
+    specifics,
     "",
     "WHAT HAPPENS NEXT",
     "",
-    `Online answers are public as soon as they're submitted. You can still answer after ${nzDate(e.deadline)}, and the answer is then marked as after the deadline.`,
+    next,
+    terms,
     "",
-    `Questions: reply to this email or write to ${from.contact}. How answers are used: ${from.siteUrl}/about`,
+    staff,
     "",
-    "Ngā mihi,",
-    v.signOff,
-    `Paid By You, ${from.siteUrl}`,
+    genuine,
+    "",
+    questionsLine,
+    "",
+    ...signOff,
   ].join("\n");
 
-  return { subject: `Your ${period} expenses: questions from Paid By You`, text };
+  const html = H.layout({
+    kicker: "Paid By You",
+    title: `Your ${period} expenses`,
+    body: [
+      H.p(greeting),
+      ...intro.filter(Boolean).map((t) => H.p(t)),
+      H.callout(
+        `<strong>Voluntary.</strong> ${H.esc(voluntary.replace(/^Answering is voluntary, and t/, "T"))}`,
+      ),
+      H.h2("Your figures"),
+      H.figures([
+        ...asked.map((b) => ({
+          label: QUESTION_NAMES[b.group],
+          amount: formatDollars(b.officialCents),
+        })),
+        ...notAskedGroupsRows(asked, e.adjustments),
+        ...info.map((b) => ({
+          label: `${QUESTION_NAMES[b.group]} (not asked)`,
+          amount: formatDollars(b.officialCents),
+          muted: true,
+        })),
+      ]),
+      H.h2("How to answer"),
+      H.button("Answer online", e.link),
+      H.p(onlineHow, "color:#4A525C;font-size:14px;"),
+      H.p(replyHow),
+      H.p(published),
+      H.h2(questionsTitle),
+      H.p(guidance.join(" "), "color:#4A525C;font-size:14px;"),
+      ...forms.map((f) => H.question(f.heading, f.lines)),
+      ...notAsked.map((t) => H.p(t, "color:#4A525C;font-size:14px;")),
+      ...extras.map((f) => H.question(f.heading, f.lines)),
+      H.p(specifics),
+      H.h2("What happens next"),
+      H.p(next),
+      H.p(terms),
+      H.p(staff),
+      H.p(genuine, "color:#4A525C;font-size:14px;"),
+      H.p(questionsLine),
+      H.p(signOff.join("\n"), "white-space:pre-line;margin-bottom:0;"),
+    ].join("\n"),
+  });
+
+  return { subject: `Your ${period} expenses: questions from Paid By You`, text, html };
+}
+
+/** Nil and negative figures in the table, greyed: they're shown but not asked about. */
+function notAskedGroupsRows(asked: { group: ExpenseGroup }[], adjustments?: Adjustment[]) {
+  const { nil, negative } = notAskedGroups(asked, adjustments);
+  return [
+    ...negative.map((a) => ({
+      label: `${QUESTION_NAMES[a.group]} (${NEGATIVE_NOTE})`,
+      amount: formatDollars(a.officialCents),
+      muted: true,
+    })),
+    ...nil.map((g) => ({ label: QUESTION_NAMES[g], amount: "Nil", muted: true })),
+  ];
 }
 
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -196,10 +351,10 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 export function reminderEmail(
   e: InvitationEmail & { answeredSoFar: number },
   from: Sender,
-): { subject: string; text: string } {
+): Rendered {
   const period = formatPeriod(e.periodStart, e.periodEnd);
   const v = voice(from);
-  const text = [
+  const lines = [
     `Kia ora ${e.mpName} MP,`,
     "",
     `A reminder about the questions on your ${period} expenses. ${e.answeredSoFar} ${e.answeredSoFar === 1 ? "MP has" : "MPs have"} answered so far this quarter.`,
@@ -217,6 +372,20 @@ export function reminderEmail(
     "Ngā mihi,",
     v.signOff,
     `Paid By You, ${from.siteUrl}`,
-  ].join("\n");
-  return { subject: `Reminder: your ${period} expenses`, text };
+  ];
+  const text = lines.join("\n");
+  // The same paragraphs, with the link as a button.
+  const paras = text.split("\n\n").filter((t) => !t.startsWith("Online: "));
+  const [first, ...rest] = paras;
+  const html = H.layout({
+    kicker: "Paid By You",
+    title: `Reminder: your ${period} expenses`,
+    body: [
+      ...[first!, rest[0]!].map((t) => H.p(t)),
+      H.button("Answer online", e.link),
+      ...rest.slice(1, -1).map((t) => H.p(t)),
+      H.p(rest.at(-1)!, "white-space:pre-line;margin-bottom:0;"),
+    ].join("\n"),
+  });
+  return { subject: `Reminder: your ${period} expenses`, text, html };
 }

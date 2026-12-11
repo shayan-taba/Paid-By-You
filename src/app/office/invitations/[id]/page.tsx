@@ -77,6 +77,7 @@ async function Invitation({ id }: { id: string }) {
             invitationId={inv.invitationId}
             blocks={inv.blocks}
             info={inv.info}
+            adjustments={inv.adjustments}
             parliament={inv.round.source === "parliament"}
             initial={initial}
             hasAnswer={!!latestAnswered}
@@ -105,7 +106,11 @@ async function Invitation({ id }: { id: string }) {
                         `. Withdrawn ${formatNzDate(v.withdrawnAt)}: ${v.withdrawnReason}`}
                     </p>
                     {v.kind === "answered" && (
-                      <AnswerBlocks blocks={inv.blocks} answer={v.answer} />
+                      <AnswerBlocks
+                        blocks={inv.blocks}
+                        answer={v.answer}
+                        adjustments={inv.adjustments}
+                      />
                     )}
                     {i === 0 && v.kind === "answered" && !v.withdrawnAt && inv.isOpen && (
                       <div className="mt-4">

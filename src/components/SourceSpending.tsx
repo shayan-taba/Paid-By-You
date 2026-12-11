@@ -6,6 +6,8 @@ import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import { SpendingChart } from "@/components/SpendingChart";
 import { AppLink } from "@/components/AppLink";
+import { ColumnInfo } from "@/components/ColumnInfo";
+import { RulesLink } from "@/components/RulesLink";
 import { LATEST_COUNT, SHOW_ALL_HIDDEN } from "@/components/showAll";
 import { ShowAllQuarters } from "@/components/ShowAllQuarters";
 import { invitationFor } from "@/components/Explanation";
@@ -16,6 +18,9 @@ import {
   allNil,
   coveredByDia,
   FIRST_ROUND,
+  FIRST_ROUND_END,
+  hasNegative,
+  NEGATIVE_FIGURE_NOTE,
   quarterKey,
   type QuarterFigures,
 } from "@/lib/data/public-model";
@@ -27,16 +32,24 @@ export const SOURCE = {
     intro:
       "Travel and accommodation paid by the Parliamentary Service, from its quarterly members' expenses disclosure.",
     separate: "Inter-parliamentary travel",
+    separateShort: "Inter-parliament",
     notAsked: null,
+    // What MPs can claim from the Parliamentary Service is set by the Speaker's Directions.
+    rules: {
+      href: "https://www.parliament.nz/en/pb/parliamentary-rules/ps-and-oc-administered-secondary-legislation/speaker-s-directions-2023/",
+      label: "What MPs can claim: the Speaker's Directions (parliament.nz)",
+    },
   },
   executive: {
     heading: "As a minister (Department of Internal Affairs)",
     intro:
       "Costs paid by the Department of Internal Affairs while the MP was a minister. These include spouse and staff costs where relevant and exclude GST, so they are shown separately and never added to Parliamentary Service figures.",
     separate: "International travel (Cabinet-approved)",
+    separateShort: "International",
     // v1 decision (ADR-016, 10 December 2026): ministers aren't invited to explain these.
     notAsked:
       "While an MP is a Minister, the Department of Internal Affairs pays their travel and accommodation. We don't currently invite Ministers to explain these figures. Records about them may be requestable under the Official Information Act.",
+    rules: null,
   },
 } as const;
 
@@ -48,6 +61,7 @@ export function notes(q: QuarterFigures, all: QuarterFigures[]): string[] {
     );
   }
   if (q.afterLeaving) out.push("Processed after the MP left Parliament.");
+  if (hasNegative(q)) out.push(NEGATIVE_FIGURE_NOTE);
   if (coveredByDia(q, all)) out.push("Nil here: costs were met by DIA while a minister.");
   for (const f of q.footnotes) out.push(f.text ? `Note ${f.mark}: ${f.text}` : `Note ${f.mark}.`);
   return out;
@@ -104,6 +118,11 @@ export function SourceSpending({
       <Typography variant="body2" color="text.secondary" className="mb-4 max-w-3xl">
         {text.intro}
       </Typography>
+      {text.rules && (
+        <p className="-mt-2 mb-4">
+          <RulesLink rules={text.rules} />
+        </p>
+      )}
       {text.notAsked && (
         <Typography
           variant="body2"
@@ -141,15 +160,44 @@ export function SourceSpending({
         >
           <Table size="small">
             <TableHead>
+              {/* Accommodation spans its two columns, so "accommodation" isn't printed twice. */}
               <TableRow>
-                <TableCell>Quarter</TableCell>
-                <TableCell align="right">Wellington accommodation</TableCell>
-                <TableCell align="right">Other accommodation</TableCell>
-                <TableCell align="right">Travel</TableCell>
-                <TableCell align="right">Total</TableCell>
-                <TableCell align="right">{separateName}</TableCell>
-                {asked && <TableCell>Explanation</TableCell>}
-                <TableCell>Notes</TableCell>
+                <TableCell rowSpan={2} className="align-bottom">
+                  Quarter
+                </TableCell>
+                <TableCell
+                  colSpan={2}
+                  align="center"
+                  scope="colgroup"
+                  className="border-b border-[#D5D9DE] pb-1"
+                >
+                  Accommodation
+                </TableCell>
+                <TableCell rowSpan={2} align="right" className="align-bottom">
+                  Travel
+                </TableCell>
+                <TableCell rowSpan={2} align="right" className="align-bottom">
+                  Total
+                </TableCell>
+                <TableCell rowSpan={2} align="right" className="align-bottom">
+                  <ColumnInfo short={text.separateShort} full={separateName} />
+                </TableCell>
+                {asked && (
+                  <TableCell rowSpan={2} className="align-bottom">
+                    Explanation
+                  </TableCell>
+                )}
+                <TableCell rowSpan={2} className="align-bottom">
+                  Notes
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell align="right" className="pt-1">
+                  Wellington
+                </TableCell>
+                <TableCell align="right" className="pt-1">
+                  Other
+                </TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -192,6 +240,9 @@ export function SourceSpending({
       </ShowAllQuarters>
       <Typography variant="body2" color="text.secondary" className="mt-2">
         Each quarter opens its own page, with every column as published and the source files.
+        {asked &&
+          quarters.some((q) => q.periodStart < FIRST_ROUND) &&
+          ` Quarters before ${formatPeriod(FIRST_ROUND, FIRST_ROUND_END)} came before MPs were asked to explain their figures, so they're marked Not asked.`}
       </Typography>
     </section>
   );
@@ -209,7 +260,8 @@ function QuarterStatus({
 }) {
   const inv = invitationFor(q, invitations);
   if (!inv) {
-    return (q.groups.total ?? 0) > 0 && q.periodStart >= FIRST_ROUND ? (
+    // Quarters before the first round are marked too, so a blank never reads as ignored.
+    return (q.groups.total ?? 0) > 0 ? (
       <StatusBadge state="not_asked" />
     ) : (
       <span className="text-[#4A525C]">–</span>

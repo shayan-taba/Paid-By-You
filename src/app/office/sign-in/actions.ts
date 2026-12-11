@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { safeNext } from "@/lib/safe-next";
 import { createClient } from "@/lib/supabase/server";
 import { emailSchema, otpSchema } from "@/lib/validation/otp";
 
@@ -49,6 +50,5 @@ export async function verifyCode(_prev: SignInState, formData: FormData): Promis
     return { step: "code", email, error: "That code is wrong or has expired." };
   }
 
-  const next = String(formData.get("next") ?? "/office");
-  redirect(next.startsWith("/office") || next.startsWith("/admin") ? next : "/office");
+  redirect(safeNext(formData.get("next")));
 }

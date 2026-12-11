@@ -66,7 +66,7 @@ const TIMELINE: { when: string; title: string; text: string; glyph?: Glyph }[] =
 const QUESTIONS: [string, string][] = [
   [
     "Travel",
-    "Split into domestic and international where Parliament splits it. For each, up to five lines: an amount, what it was for, how many trips and where.",
+    "Split into domestic and international where Parliament splits it. For each, up to eight expenses (and any refunds): an amount, the type of work, what it was for in their own words, how many trips and where.",
   ],
   [
     "Wellington accommodation",
@@ -74,7 +74,7 @@ const QUESTIONS: [string, string][] = [
   ],
   [
     "Other accommodation",
-    "Up to five lines: an amount, what it was for, how many nights, the kind of stay and where.",
+    "Up to eight expenses (and any refunds): an amount, the type of work, what it was for in their own words, how many nights, the kind of stay and where.",
   ],
   ["Family travel", "The number of trips family members took, if the office wants to say."],
   ["Anything else", "A short note for readers about the quarter's figures."],
@@ -338,6 +338,9 @@ export default function HowItWorksPage() {
           <div className="mt-5">
             <LinkButton href="/office" variant="contained" className="min-h-11">
               Go to your office page
+            </LinkButton>
+            <LinkButton href="/office/terms" variant="outlined" className="ml-3 min-h-11">
+              Terms for offices
             </LinkButton>
           </div>
         </DisclosurePanel>

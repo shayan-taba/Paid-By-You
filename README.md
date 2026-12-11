@@ -13,7 +13,8 @@ What New Zealand MPs spend, and what they say about it. Official expense figures
 | `pnpm dev`                                          | Run the app at http://localhost:3000                           |
 | `pnpm db:start` / `pnpm db:stop`                    | Start or stop local Supabase (needs OrbStack or Docker)        |
 | `pnpm db:reset`                                     | Re-apply migrations and seed data                              |
-| `pnpm db:test`                                      | Database tests (access rules, immutability)                    |
+| `pnpm db:test`                                      | Database tests on a fresh, throwaway database                  |
+| `pnpm db:test:dev`                                  | Quicker run of the same tests against the dev database         |
 | `pnpm db:types`                                     | Regenerate database types                                      |
 | `pnpm lint` / `pnpm typecheck` / `pnpm test`        | Static checks and unit tests                                   |
 | `pnpm test:e2e`                                     | Browser tests with accessibility checks                        |

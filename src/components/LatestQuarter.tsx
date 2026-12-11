@@ -1,10 +1,14 @@
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
 import { Explanation } from "@/components/Explanation";
-import { MethodLink } from "@/components/MethodLink";
 import { SOURCE } from "@/components/SourceSpending";
 import type { InvitationView } from "@/lib/data/disclosure";
-import { quarterKey, type QuarterFigures } from "@/lib/data/public-model";
+import {
+  hasNegative,
+  NEGATIVE_FIGURE_NOTE,
+  quarterKey,
+  type QuarterFigures,
+} from "@/lib/data/public-model";
 import { formatDollars, formatPeriod } from "@/lib/format";
 
 /** The newest quarter as one card per source, before the full history. */
@@ -48,6 +52,9 @@ export function LatestQuarter({
                     ` · ${formatDollars(g("reported_separately"))} reported separately`}
                 </p>
               )}
+              {hasNegative(q) && (
+                <p className="mt-1 mb-0 text-sm text-[#4A525C]">{NEGATIVE_FIGURE_NOTE}</p>
+              )}
               <p className="-mx-5 mt-4 -mb-5 border-t border-[#8E79B0] bg-[#F5F1FA] px-5 py-3 text-sm">
                 <Explanation q={q} all={all} slug={slug} invitations={invitations} />
               </p>
@@ -55,11 +62,10 @@ export function LatestQuarter({
           );
         })}
       </div>
-      <p className="mt-3 flex flex-wrap justify-between gap-x-6 gap-y-1 text-sm">
+      <p className="mt-3 text-sm">
         <AppLink href={`/mps/${slug}/${quarterKey(first.periodEnd)}`}>
           Every figure for {period}
         </AppLink>
-        <MethodLink anchor="explained" />
       </p>
     </section>
   );

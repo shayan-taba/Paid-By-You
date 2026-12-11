@@ -18,6 +18,7 @@ import {
   type Entry,
   type TravelPart,
 } from "@/lib/validation/answer";
+import type { Adjustment } from "@/lib/validation/questions";
 
 export type BlockPart = { part: TravelPart; officialCents: number; vipCents: number };
 
@@ -65,6 +66,8 @@ export type InvitationView = {
   blocks: Block[];
   /** Figures shown for completeness but not asked about (inter-parliamentary travel). */
   info: Block[];
+  /** Asked-about categories below zero this quarter (refunds or adjustments): not asked. */
+  adjustments: Adjustment[];
   /** Newest first. */
   versions: AnswerVersion[];
 };
@@ -156,11 +159,11 @@ async function loadVersions(db: Db, invitationIds: string[]) {
   }[];
   if (!answers.length) return out;
   const ids = answers.map((a) => a.id);
-  const [entries, notes, withdrawals] = await Promise.all([
+  const [entries, notes, withdrawals, refunds] = await Promise.all([
     db
       .from("answer_entries")
       .select(
-        "answer_id, comparison_group, position, amount_cents, purpose, trips, nights, regions, detail, arrangement, part",
+        "answer_id, comparison_group, position, amount_cents, refund, purpose, trips, nights, regions, detail, arrangement, part",
       )
       .in("answer_id", ids)
       .order("position"),
@@ -171,7 +174,18 @@ async function loadVersions(db: Db, invitationIds: string[]) {
       )
       .in("answer_id", ids),
     db.from("answer_withdrawals").select("answer_id, withdrawn_at, reason").in("answer_id", ids),
+    db
+      .from("answer_refund_notes")
+      .select("answer_id, comparison_group, part, note")
+      .in("answer_id", ids)
+      .order("id"),
   ]);
+  const refundRows = check(refunds) as {
+    answer_id: number;
+    comparison_group: string;
+    part: TravelPart | null;
+    note: string;
+  }[];
   const entryRows = check(entries) as ({ answer_id: number; comparison_group: string } & Entry)[];
   const noteRows = check(notes) as ({ answer_id: number; comparison_group: string } & Omit<
     BlockAnswer,
@@ -185,7 +199,8 @@ async function loadVersions(db: Db, invitationIds: string[]) {
     for (const e of entryRows.filter((x) => x.answer_id === a.id)) {
       block(e.comparison_group).entries.push({
         amount_cents: Number(e.amount_cents),
-        purpose: e.purpose,
+        ...(e.refund ? { refund: true } : {}),
+        purpose: e.purpose ?? undefined,
         trips: e.trips,
         nights: e.nights,
         regions: e.regions ?? undefined,
@@ -201,6 +216,12 @@ async function loadVersions(db: Db, invitationIds: string[]) {
       if (n.outlier_reason) b.outlier_reason = n.outlier_reason;
       if (n.outlier_detail) b.outlier_detail = n.outlier_detail;
     }
+    const mine = refundRows.filter((x) => x.answer_id === a.id);
+    const refundNotes = mine.map((r) => ({
+      group: r.comparison_group,
+      ...(r.part ? { part: r.part } : {}),
+      note: r.note,
+    }));
     const w = wRows.find((x) => x.answer_id === a.id);
     const list = out.get(a.invitation_id) ?? [];
     list.push({
@@ -216,6 +237,7 @@ async function loadVersions(db: Db, invitationIds: string[]) {
         blocks,
         family_trips: a.family_trips,
         note: a.note ?? undefined,
+        ...(refundNotes.length ? { refunds: refundNotes } : {}),
       },
     });
     out.set(a.invitation_id, list);
@@ -237,9 +259,34 @@ type StatusRow = {
   is_open: boolean;
 };
 
+async function loadAdjustments(db: Db, invitationIds: string[]) {
+  const out = new Map<string, Adjustment[]>();
+  if (!invitationIds.length) return out;
+  const rows = (await db
+    .from("invitation_adjustments")
+    .select("invitation_id, comparison_group, official_cents")
+    .in("invitation_id", invitationIds)
+    .then(check)) as {
+    invitation_id: string;
+    comparison_group: ExpenseGroup;
+    official_cents: number;
+  }[];
+  for (const r of rows) {
+    out.set(r.invitation_id, [
+      ...(out.get(r.invitation_id) ?? []),
+      { group: r.comparison_group, officialCents: Number(r.official_cents) },
+    ]);
+  }
+  return out;
+}
+
 async function buildViews(db: Db, rows: StatusRow[]): Promise<InvitationView[]> {
   const ids = rows.map((r) => r.invitation_id);
-  const [blocks, versions] = await Promise.all([loadBlocks(db, ids), loadVersions(db, ids)]);
+  const [blocks, versions, adjustments] = await Promise.all([
+    loadBlocks(db, ids),
+    loadVersions(db, ids),
+    loadAdjustments(db, ids),
+  ]);
   return rows.map((r) => ({
     invitationId: r.invitation_id,
     mpId: r.mp_id,
@@ -256,6 +303,7 @@ async function buildViews(db: Db, rows: StatusRow[]): Promise<InvitationView[]> 
     isOpen: r.is_open,
     blocks: (blocks.get(r.invitation_id) ?? []).filter((b) => ASKED_GROUPS.includes(b.group)),
     info: (blocks.get(r.invitation_id) ?? []).filter((b) => INFO_GROUPS.includes(b.group)),
+    adjustments: adjustments.get(r.invitation_id) ?? [],
     versions: versions.get(r.invitation_id) ?? [],
   }));
 }

@@ -75,8 +75,9 @@ select throws_ok(format($$select public.record_answer(%L, 'answered', 'email',
   '{"blocks":{"travel":{"entries":[{"amount_cents":1,"purpose":"party","part":"domestic"},
     {"amount_cents":1,"purpose":"party","part":"domestic"},{"amount_cents":1,"purpose":"party","part":"domestic"},
     {"amount_cents":1,"purpose":"party","part":"domestic"},{"amount_cents":1,"purpose":"party","part":"domestic"},
-    {"amount_cents":1,"purpose":"party","part":"domestic"}]}}}', null, 'passed')$$,
-  (select id from f)), 'P0001', null, 'at most 5 lines a part');
+    {"amount_cents":1,"purpose":"party","part":"domestic"},{"amount_cents":1,"purpose":"party","part":"domestic"},
+    {"amount_cents":1,"purpose":"party","part":"domestic"},{"amount_cents":1,"purpose":"party","part":"domestic"}]}}}', null, 'passed')$$,
+  (select id from f)), 'P0001', null, 'at most 8 lines a part');
 select throws_ok(format($$select public.record_answer(%L, 'answered', 'email',
   '{"blocks":{"travel":{"entries":[{"amount_cents":1,"purpose":"party","part":"domestic"}]}}}', null, 'passed')$$,
   (select id from inv where mp_id = 'b1000000-0000-0000-0000-00000000000b')), 'P0001', null,

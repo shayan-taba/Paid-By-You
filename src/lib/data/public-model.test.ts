@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  hasNegative,
   buildDirectory,
   buildSpending,
   allNil,
@@ -218,5 +219,18 @@ describe("quarters on the page", () => {
     expect(allNil(spending.filter((x) => x.source === "parliament"))).toBe(true);
     expect(allNil(spending.filter((x) => x.source === "executive"))).toBe(false);
     expect(allNil([])).toBe(false);
+  });
+});
+
+describe("hasNegative", () => {
+  it("spots a refund or adjustment in a group or a column", () => {
+    expect(hasNegative({ groups: { travel: 100 }, columns: [] })).toBe(false);
+    expect(hasNegative({ groups: { accommodation_wellington: -1980000 }, columns: [] })).toBe(true);
+    expect(
+      hasNegative({
+        groups: { reported_separately: 0 },
+        columns: [{ name: "Inter-parliamentary", group: "reported_separately", amountCents: -5 }],
+      }),
+    ).toBe(true);
   });
 });

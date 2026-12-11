@@ -79,4 +79,4 @@ The biggest unknown is whether MPs will answer at all, so test that before build
 
 Settled in the Decision log: the question set (ADR-001), how answers are collected (ADR-002), MP sign-in (ADR-003), which MPs are tracked (ADR-004), retention (ADR-005), response timing and how "declined" is recorded (ADR-006), site pages (ADR-007) and analysis scope (ADR-008).
 
-Decisions are recorded in the [Decision log](adr-001-010.md) ([online version](https://claude.ai/artifact/Cg3ZideHQXEpmBTHoL83PF)).
+Decisions are recorded in the [Decision log](adr-001-010.md).

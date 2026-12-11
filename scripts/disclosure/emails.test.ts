@@ -32,7 +32,7 @@ describe("invitation email", () => {
     expect(seen).toContain('"not described by the office"');
     expect(lines[4]).toContain("Parliament has published your expenses for Jan–Mar 2027");
     const online = text.indexOf("Online (recommended): https://example.nz/respond/abc");
-    const reply = text.indexOf("Or simply reply to this email");
+    const reply = text.indexOf("Or reply to this email. Copy the questions below");
     const firstQuestion = text.indexOf("1. Travel");
     expect(online).toBeGreaterThan(text.indexOf("Answering is voluntary"));
     expect(reply).toBeGreaterThan(online);
@@ -41,8 +41,8 @@ describe("invitation email", () => {
 
   it("states the facts calmly, including that it's voluntary and not an OIA request", () => {
     expect(text).toContain("this is not a request under the Official Information Act");
-    expect(text).toContain("Online answers are public as soon as they're submitted");
-    expect(text).toContain("Emailed replies are entered by hand");
+    expect(text).toContain("Online answers are published the moment you submit them");
+    expect(text).toContain("every emailed reply is read and entered by hand");
     expect(text).toContain('your figures are marked "No response"');
     expect(text).toContain("Sunday, 2 May 2027");
     expect(text).not.toMatch(/urgent|act now|final notice|immediately/i);
@@ -53,7 +53,7 @@ describe("invitation email", () => {
     expect(text).toContain("2. Wellington accommodation: $500");
     expect(text).not.toMatch(/comparison rule|main reason/);
     expect(text).toContain("3. Family travel");
-    expect(text).toContain("4. Anything you'd like readers to know");
+    expect(text).toContain("4. A note for readers (optional)");
   });
 
   it("says what's in it for the MP, and how to check it's genuine", () => {
@@ -62,13 +62,31 @@ describe("invitation email", () => {
     expect(text).toContain("https://example.nz/about");
   });
 
-  it("asks for up to 5 lines, with an example", () => {
-    expect(text).toContain("Up to 5 lines, each with: amount, purpose, number of trips");
-    expect(text).toContain(
-      "For example: Amount: $1,240 · Purpose: Electorate or constituency work",
+  it("reads like a form: blank fields to fill in, up to 8 expenses, with an example", () => {
+    expect(text).toContain("Up to 8 expenses, each like this (copy it for each one):");
+    expect(text).toMatch(
+      /Any refund \(only if money was paid back[^\n]*\n\s+Refund amount: −\$\n\s+In your own words:/,
     );
-    expect(text).toContain("That covers the whole figure.");
-    expect(text).toContain('always when the purpose is "other"');
+    expect(text).toMatch(
+      /Amount: \$\n\s+Type of work:\n\s+Number of trips:\n\s+Where \(NZ regions or countries\):\n\s+In your own words:/,
+    );
+    expect(text).toContain(
+      "For example: Amount: $1,240 · Type of work: Electorate or constituency work",
+    );
+    expect(text).toContain("Plain sentences are fine too");
+  });
+
+  it("makes clear what the Wellington accommodation question asks", () => {
+    expect(text).toContain(
+      "Where did the MP stay in Wellington? (a home the MP owns, a place the MP rents, hotels or something else):",
+    );
+    expect(text).toContain("One answer covers the whole figure.");
+    expect(text).toContain('always when the type of work is "other"');
+  });
+
+  it("sums up the terms and links to them", () => {
+    expect(text).toContain("Your answer is published exactly as written");
+    expect(text).toMatch(/Terms for offices: \S+\/office\/terms/);
   });
 
   it("acknowledges nil figures without asking about them", () => {
@@ -140,10 +158,84 @@ describe("reminder email", () => {
       },
       from,
     ).text;
-    expect(split).toContain("Domestic travel: $350 (includes $50 of VIP transport).");
-    expect(split).toContain("International travel: $2,000.");
-    expect(split).toContain("Up to 5 lines for each");
+    expect(split).toContain(
+      "Domestic travel: $350 (includes $50 of VIP transport). Up to 8 expenses",
+    );
+    expect(split).toContain("International travel: $2,000. Up to 8 expenses");
+    expect(split).toContain("Where (countries):");
     expect(split).toContain("Inter-parliamentary travel: $4,000. These are official delegations");
     expect(split).toContain("2. Family travel");
+  });
+
+  it("shows a negative figure as a refund or adjustment, not as nil, and doesn't ask about it", () => {
+    const text = invitationEmail(
+      {
+        ...base,
+        blocks: [
+          {
+            group: "travel",
+            officialCents: 300000,
+            outlier: false,
+            outlierRule: null,
+            parts: [
+              { part: "domestic", officialCents: -200000, vipCents: 0 },
+              { part: "international", officialCents: 500000, vipCents: 0 },
+            ],
+          },
+        ],
+        adjustments: [{ group: "accommodation_wellington", officialCents: -1980000 }],
+      },
+      from,
+    ).text;
+    expect(text).toContain(
+      "Domestic travel: -$2,000, a refund or adjustment.\n      About the refund (optional):",
+    );
+    expect(text).toContain(
+      "Wellington accommodation: -$19,800, a refund or adjustment. Anything worth knowing about this refund is optional.",
+    );
+    expect(text).toContain("Nil this quarter, so nothing to explain: Other accommodation.");
+    expect(text).not.toMatch(/Nil this quarter.*Wellington/);
+  });
+});
+
+describe("HTML version", () => {
+  const { text, html } = invitationEmail(base, from);
+
+  it("has the same link as a button, and no images, scripts or tracking", () => {
+    expect(html).toContain('<a href="https://example.nz/respond/abc"');
+    expect(html).toContain("Answer online");
+    expect(html).not.toMatch(/<img|<script|<link |@import|url\(/i);
+  });
+
+  it("shows the figures in a table and keeps the fill-in lines", () => {
+    expect(html).toContain("Your figures");
+    expect(html).toContain("$12,345");
+    expect(html).toContain("1. Travel: $12,345");
+    expect(html).toContain("Amount: $");
+    expect(html).toContain("Type of work:");
+  });
+
+  it("says nothing the text version doesn't", () => {
+    for (const phrase of [
+      "Official Information Act",
+      "Terms for offices: ",
+      "https://example.nz/office/terms",
+      "never ask for a password, payment or bank details",
+      "Ngā mihi,",
+    ]) {
+      expect(text).toContain(phrase);
+      expect(html).toContain(phrase);
+    }
+  });
+
+  it("escapes names", () => {
+    const { html: h } = invitationEmail({ ...base, mpName: "A <b>&</b> B" }, from);
+    expect(h).toContain("Kia ora A &lt;b&gt;&amp;&lt;/b&gt; B MP,");
+  });
+
+  it("gives the reminder a button too", () => {
+    const r = reminderEmail({ ...base, answeredSoFar: 3 }, from);
+    expect(r.html).toContain('<a href="https://example.nz/respond/abc"');
+    expect(r.html).toContain("3 MPs have answered so far");
   });
 });

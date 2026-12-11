@@ -15,7 +15,7 @@ git clone <repo-url> paid-by-you && cd paid-by-you
 pnpm install
 pnpm db:start                 # starts Supabase in containers (OrbStack must be running); prints the API URL and publishable key
 cp .env.example .env.local    # paste the URL and publishable key in
-pnpm db:test                  # access-rule and immutability tests
+pnpm db:test                  # database tests, on a fresh database of their own
 mkdir -p src/types && pnpm db:types
 pnpm dev                      # http://localhost:3000
 ```
@@ -60,6 +60,13 @@ pnpm db:reset                             # re-applies all migrations and seed.s
 pnpm db:test
 pnpm db:types
 ```
+
+`pnpm db:test` starts a second, throwaway Supabase database next to the dev one (its own
+project id, ports 100 higher), applies every migration from scratch, runs the tests, then
+stops it and deletes its data. Tests always start from the same known state, and nothing in
+the dev database (sent rounds, imported MPs) can make them pass or fail. It takes a minute or
+so. `pnpm db:test:dev` runs the same tests against the dev database for a quicker check while
+writing a test; if that fails and `pnpm db:test` passes, the difference is local data.
 
 Never edit a migration that has already been merged. Add a new one.
 
@@ -144,6 +151,7 @@ The free plan adds a small "Sent with Brevo" line to each email. If that looks o
 5. Create an API key (SMTP and API, API keys) and put it in `.env.local` as `BREVO_API_KEY`, with `EMAIL_PROVIDER=brevo` and the `DISCLOSURE_*` settings from `.env.example`.
 6. Sign-in codes: in the Supabase dashboard, Authentication, Emails, SMTP Settings, turn on custom SMTP with host `smtp-relay.brevo.com`, port `587`, your Brevo SMTP login as the username and an SMTP key as the password (both under SMTP and API, SMTP). Use the same sender name and address. Then, under Rate Limits, allow at least 60 emails an hour.
 7. In Authentication, Sessions, set a 12-hour time-box if your plan has it (ADR-003). Locally it's set in `supabase/config.jsonc`.
+8. Invitations and reminders go out as plain text with a light HTML version. Brevo can add open tracking and rewrite links in HTML emails, which the design rules rule out (ADR-003, rule 7). In Brevo's transactional settings, turn off open and click tracking, then send yourself a test with `pnpm disclosure invite <round> --test-to you@example.nz` and check that the button's link still goes straight to the site.
 
 Locally, sign-in codes never leave the computer: they appear in Mailpit at http://127.0.0.1:54324.
 

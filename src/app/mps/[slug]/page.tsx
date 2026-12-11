@@ -15,6 +15,8 @@ import { LatestQuarter } from "@/components/LatestQuarter";
 import { OnThisPage } from "@/components/OnThisPage";
 import { SOURCE, SourceSpending } from "@/components/SourceSpending";
 import { ExplanationRecord } from "@/components/disclosure/ExplanationRecord";
+import { InTheirWords } from "@/components/disclosure/InTheirWords";
+import { latestAsked } from "@/lib/data/own-words-model";
 import { allNil, latestQuarter } from "@/lib/data/public-model";
 import { getMpInvitations } from "@/lib/data/disclosure";
 import { getProfile } from "@/lib/data/public-data";
@@ -39,6 +41,7 @@ async function Profile({ slug }: { slug: string }) {
   const latest = latestQuarter(spending);
   const invitations = await getMpInvitations(mp.id);
   const contents = [
+    ...(latestAsked(invitations) ? [{ id: "own-words", label: "In their own words" }] : []),
     ...(latest.length ? [{ id: "latest", label: "Latest quarter" }] : []),
     ...(sources.length
       ? sources.map((s) => ({ id: s.source, label: SOURCE[s.source].heading }))
@@ -48,40 +51,45 @@ async function Profile({ slug }: { slug: string }) {
 
   return (
     <article>
-      <p className="mb-4 text-sm">
-        <AppLink href={current ? "/mps" : "/mps/former"}>
-          {current ? "All current MPs" : "All former MPs"}
-        </AppLink>
-      </p>
-      <header className="mb-8 flex gap-4">
-        <MpPhoto name={mp.full_name} url={mp.photo_url} size={88} />
-        <div>
-          <Typography variant="h1">{mp.full_name}</Typography>
-          <p className="mt-1">
-            <PartyTag party={mp.party} />
-            <span className="text-[#4A525C]"> · {mp.electorate ?? "List MP"}</span>
-          </p>
-          <p className="mt-1 text-[#4A525C]">
-            {current
-              ? `Member of the ${ordinal(currentParliament ?? 0)} Parliament`
-              : last?.ended_on || last?.effective_end
-                ? `Former MP. Left ${formatDate((last.ended_on ?? last.effective_end)!)}${last.reason_for_leaving ? ` (${last.reason_for_leaving.toLowerCase()})` : ""}.`
-                : "Former MP"}
-          </p>
-          {mp.profile_url && (
-            <p className="mt-1 text-sm">
-              <Link href={mp.profile_url}>Official profile on parliament.nz</Link>
+      {/* The overview sits on a grey band that runs the full width of the window, so the page
+          reads as a header (who they are, how they've answered) and then the detail. */}
+      <div className="-mt-8 mb-10 bg-[#F4F5F7] pt-6 pb-8 shadow-[0_0_0_100vmax_#F4F5F7] [clip-path:inset(0_-100vmax)]">
+        <p className="mt-0 mb-4 text-sm">
+          <AppLink href={current ? "/mps" : "/mps/former"}>
+            {current ? "All current MPs" : "All former MPs"}
+          </AppLink>
+        </p>
+        <header className="flex gap-4">
+          <MpPhoto name={mp.full_name} url={mp.photo_url} size={88} />
+          <div>
+            <Typography variant="h1">{mp.full_name}</Typography>
+            <p className="mt-1">
+              <PartyTag party={mp.party} />
+              <span className="text-[#4A525C]"> · {mp.electorate ?? "List MP"}</span>
             </p>
-          )}
-          <ExplanationRecord invitations={invitations} slug={mp.slug} current={current} />
-        </div>
-      </header>
+            <p className="mt-1 text-[#4A525C]">
+              {current
+                ? `Member of the ${ordinal(currentParliament ?? 0)} Parliament`
+                : last?.ended_on || last?.effective_end
+                  ? `Former MP. Left ${formatDate((last.ended_on ?? last.effective_end)!)}${last.reason_for_leaving ? ` (${last.reason_for_leaving.toLowerCase()})` : ""}.`
+                  : "Former MP"}
+            </p>
+            {mp.profile_url && (
+              <p className="mt-1 text-sm">
+                <Link href={mp.profile_url}>Official profile on parliament.nz</Link>
+              </p>
+            )}
+            <ExplanationRecord invitations={invitations} slug={mp.slug} current={current} />
+          </div>
+        </header>
+      </div>
 
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-12">
         <div>
           <OnThisPage items={contents} />
         </div>
         <div className="min-w-0">
+          <InTheirWords invitations={invitations} slug={mp.slug} />
           {latest.length > 0 && (
             <LatestQuarter
               quarters={latest}

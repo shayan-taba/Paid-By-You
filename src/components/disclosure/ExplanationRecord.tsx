@@ -4,7 +4,7 @@ import { DisclosureIcon } from "@/components/disclosure/DisclosureIcon";
 import { STATES } from "@/components/disclosure/identity";
 import { StatusBadge } from "@/components/disclosure/StatusBadge";
 import type { InvitationView } from "@/lib/data/disclosure";
-import { FIRST_ROUND, quarterKey } from "@/lib/data/public-model";
+import { FIRST_ROUND, FIRST_ROUND_END, quarterKey } from "@/lib/data/public-model";
 import { RESPONDED } from "@/lib/data/responses-model";
 import { formatPeriod } from "@/lib/format";
 
@@ -27,7 +27,7 @@ export function ExplanationRecord({
       <p className="mt-3 mb-0 flex items-center gap-2 text-[0.9375rem] text-[#4A525C]">
         <DisclosureIcon glyph="invited" size={22} className="text-[#5B3A84]" />
         Not asked yet. Every MP is asked to explain their figures from{" "}
-        {formatPeriod(FIRST_ROUND, "2027-03-31")}.
+        {formatPeriod(FIRST_ROUND, FIRST_ROUND_END)}.
       </p>
     );
   }

@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
+import InputAdornment from "@mui/material/InputAdornment";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
@@ -19,20 +20,25 @@ import { formatDollars, formatNzDate } from "@/lib/format";
 import {
   emptyRow,
   isBlank,
+  isNegativeAmount,
+  NEGATIVE_AMOUNT,
+  refundKey,
   toAnswer,
   type BlockForm,
   type FormState,
   type Row,
 } from "@/lib/validation/answer-form";
 import {
+  ARRANGEMENT_CHOICES,
   ARRANGEMENT_ONLY,
-  ARRANGEMENTS,
-  ASKED_GROUPS,
   ENTRY_FIELDS,
   EXAMPLES,
   MAX_ENTRIES,
   PURPOSES,
   QUESTION_NAMES,
+  barParts,
+  MAX_DETAIL,
+  REFUND_NOTE_MAX,
   TRAVEL_PARTS,
   parseDollars,
   regionsLabel,
@@ -40,7 +46,16 @@ import {
   type Answer,
   type Remainder,
   type TravelPart,
+  WELLINGTON_HINT,
+  WELLINGTON_QUESTION,
 } from "@/lib/validation/answer";
+import {
+  NEGATIVE_NOTE,
+  nilLine,
+  notAskedGroups,
+  notAskedText,
+  type Adjustment,
+} from "@/lib/validation/questions";
 
 /** The form as typed, read loosely so the bars and totals move as the office types. */
 function liveRemainders(blocks: Block[], form: FormState) {
@@ -50,6 +65,7 @@ function liveRemainders(blocks: Block[], form: FormState) {
     answer.blocks[b.group] = {
       entries: bf.rows.map((r) => ({
         amount_cents: parseDollars(r.amount) ?? 0,
+        ...(r.refund ? { refund: true } : {}),
         purpose: "other",
         ...(r.part ? { part: r.part as TravelPart } : {}),
       })),
@@ -69,6 +85,7 @@ export function AnswerForm({
   invitationId,
   blocks,
   info,
+  adjustments = [],
   parliament,
   initial,
   hasAnswer,
@@ -78,6 +95,7 @@ export function AnswerForm({
   invitationId: string;
   blocks: Block[];
   info: Block[];
+  adjustments?: Adjustment[];
   parliament: boolean;
   initial: FormState;
   hasAnswer: boolean;
@@ -86,7 +104,19 @@ export function AnswerForm({
   aside?: ReactNode;
 }) {
   const [form, setForm] = useState(initial);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  // Nothing is marked wrong until the first submit. After that, each field is checked again as
+  // it changes, so a fixed field clears straight away instead of staying red until resubmit.
+  const [checked, setChecked] = useState(false);
+  const errors = useMemo(() => (checked ? toAnswer(form).errors : {}), [checked, form]);
+  const toFix = Object.keys(errors).length;
+  const formRef = useRef<HTMLFormElement>(null);
+  const [focusTick, setFocusTick] = useState(0);
+  useEffect(() => {
+    if (!focusTick) return;
+    const first = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    first?.focus();
+    first?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  }, [focusTick]);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [confirmDecline, setConfirmDecline] = useState(false);
   const [pending, start] = useTransition();
@@ -109,16 +139,31 @@ export function AnswerForm({
 
   const onSubmit = () => {
     const { answer, errors: errs } = toAnswer(form);
-    setErrors(errs);
+    setChecked(true);
     if (Object.keys(errs).length) {
-      setResult({ ok: false, error: "Check the highlighted fields. Nothing was published." });
+      setResult(null);
+      setFocusTick((n) => n + 1);
       return;
     }
     run(() => submitAnswer(invitationId, answer));
   };
 
   const err = (key: string) => errors[key];
-  const nil = ASKED_GROUPS.filter((g) => !blocks.some((b) => b.group === g));
+  const { nil, negative } = notAskedGroups(blocks, adjustments);
+  const nilText = nilLine(nil);
+  const refundBox = (group: string, part: string | null, cents: number, heading?: string) => {
+    const key = refundKey(group, part);
+    return (
+      <RefundNote
+        key={key}
+        heading={heading}
+        text={cents < 0 ? sentence(NEGATIVE_NOTE) : sentence(notAskedText(cents))}
+        value={form.refunds[key] ?? ""}
+        error={err(`refunds.${key}`)}
+        onChange={(v) => setForm((f) => ({ ...f, refunds: { ...f.refunds, [key]: v } }))}
+      />
+    );
+  };
 
   return (
     <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-12">
@@ -127,6 +172,7 @@ export function AnswerForm({
         <Progress blocks={blocks} left={left} />
       </div>
       <form
+        ref={formRef}
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
@@ -198,9 +244,11 @@ export function AnswerForm({
                           Includes {formatDollars(p.vipCents)} of VIP transport, as published.
                         </p>
                       )}
-                      {p.officialCents === 0 ? (
+                      {p.officialCents < 0 ? (
+                        refundBox(b.group, p.part, p.officialCents)
+                      ) : p.officialCents === 0 ? (
                         <p className="m-0 text-[0.9375rem] text-[#4A525C]">
-                          Nil this quarter, so nothing to explain.
+                          {sentence(notAskedText(0))}.
                         </p>
                       ) : (
                         lines(p.part)
@@ -215,13 +263,18 @@ export function AnswerForm({
           );
         })}
 
-        {(nil.length > 0 || info.length > 0) && (
+        {negative.map((a) =>
+          refundBox(
+            a.group,
+            null,
+            a.officialCents,
+            `${QUESTION_NAMES[a.group]}: ${formatDollars(a.officialCents)}`,
+          ),
+        )}
+
+        {(nilText || info.length > 0) && (
           <div className="flex flex-col gap-1 text-[0.9375rem] text-[#4A525C]">
-            {nil.map((g) => (
-              <p key={g} className="m-0">
-                {QUESTION_NAMES[g]}: nil this quarter, so nothing to explain.
-              </p>
-            ))}
+            {nilText && <p className="m-0">{nilText}</p>}
             {info.map((b) => (
               <p key={b.group} className="m-0">
                 {QUESTION_NAMES[b.group]}: {formatDollars(b.officialCents)}. These are official
@@ -262,6 +315,13 @@ export function AnswerForm({
         </Typography>
 
         <div className="flex flex-col gap-3">
+          {toFix > 0 && (
+            <Alert severity="error" role="status">
+              {toFix === 1
+                ? "One field needs fixing (highlighted above). Nothing was published yet."
+                : `${toFix} fields need fixing (highlighted above). Nothing was published yet.`}
+            </Alert>
+          )}
           {result && (
             <Alert severity={result.ok ? "success" : "error"} role="status">
               {result.ok ? result.message : result.error}
@@ -388,7 +448,7 @@ function SectionBar({ parts, official, r }: { parts: number[]; official: number;
         </span>
         <span className="text-[#4A525C]">
           {r.over > 0
-            ? `The lines add up to ${formatDollars(r.over)} more than the figure`
+            ? `The expenses add up to ${formatDollars(r.over)} more than the figure`
             : `Not yet described: ${formatDollars(r.notDescribed)}`}
         </span>
       </p>
@@ -438,20 +498,18 @@ function ArrangementQuestion({
         official={official}
         r={{ described, notDescribed: official - described, over: 0 }}
       />
-      <p className="mt-0 mb-4 text-[0.9375rem]">
-        Giving the arrangement describes the whole figure.
-      </p>
+      <p className="mt-0 mb-4 text-[0.9375rem]">{WELLINGTON_HINT}</p>
       {!bf.arrangement && !bf.arrangement_detail && <Example fields={EXAMPLES[ARRANGEMENT_ONLY]} />}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-6">
         <TextField
           select
-          label="Owned, rented, hotel or other?"
+          label={WELLINGTON_QUESTION}
           value={bf.arrangement}
           onChange={(e) => onChange({ arrangement: e.target.value })}
           className="sm:col-span-3"
         >
           <MenuItem value="">Not saying</MenuItem>
-          {Object.entries(ARRANGEMENTS).map(([k, v]) => (
+          {Object.entries(ARRANGEMENT_CHOICES).map(([k, v]) => (
             <MenuItem key={k} value={k}>
               {v}
             </MenuItem>
@@ -460,7 +518,7 @@ function ArrangementQuestion({
         <TextField
           label={
             bf.arrangement === "other"
-              ? "What the arrangement is (needed for Other)"
+              ? "What it is (needed for Something else)"
               : "Anything else worth knowing (optional)"
           }
           value={bf.arrangement_detail}
@@ -476,7 +534,7 @@ function ArrangementQuestion({
   );
 }
 
-/** Up to 5 lines, each an amount with what it was for. For split travel, one part's lines. */
+/** Up to MAX_ENTRIES lines, each an amount, the type of work and the office's own words. For split travel, one part's lines. */
 function LinesQuestion({
   block,
   part,
@@ -504,7 +562,9 @@ function LinesQuestion({
   return (
     <>
       <SectionBar
-        parts={mine.map(({ r }) => parseDollars(r.amount) ?? 0)}
+        parts={barParts(
+          mine.map(({ r }) => ({ amount_cents: parseDollars(r.amount) ?? 0, refund: r.refund })),
+        )}
         official={official}
         r={remainder}
       />
@@ -513,6 +573,9 @@ function LinesQuestion({
       <div className="flex flex-col gap-4">
         {mine.map(({ r, i }, n) => {
           const key = `blocks.${block.group}.entries.${i}`;
+          // Expenses and refunds are numbered separately, as people count them.
+          const kind = r.refund ? "Refund" : "Expense";
+          const nth = mine.slice(0, n + 1).filter((x) => !!x.r.refund === !!r.refund).length;
           const count = (field: "trips" | "nights", label: string, hint: string) => (
             <TextField
               label={label}
@@ -528,52 +591,89 @@ function LinesQuestion({
             <div
               key={i}
               role="group"
-              aria-label={`${name}, line ${n + 1}`}
-              className="grid grid-cols-1 gap-3 rounded border border-[#D5D9DE] p-4 sm:grid-cols-6"
+              aria-label={`${name}, ${kind.toLowerCase()} ${nth}`}
+              className={`grid grid-cols-1 gap-3 rounded border p-4 sm:grid-cols-6 ${
+                r.refund ? "border-dashed border-[#8E79B0] bg-[#FBF9FD]" : "border-[#D5D9DE]"
+              }`}
             >
+              {r.refund && (
+                <p className="m-0 flex items-center gap-2 text-[0.9375rem] font-semibold text-[#5B3A84] sm:col-span-6">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-5 w-5 items-center justify-center rounded-sm border border-[#8E79B0] bg-white"
+                  >
+                    −
+                  </span>
+                  Refund: money paid back, taken off what&apos;s explained
+                </p>
+              )}
               <TextField
-                label="Amount ($)"
+                label={r.refund ? "Refund amount ($)" : "Amount ($)"}
                 value={r.amount}
                 onChange={(e) => setRow(i, { amount: e.target.value })}
                 error={!!err(`${key}.amount_cents`)}
-                helperText={err(`${key}.amount_cents`)}
-                slotProps={{ htmlInput: { inputMode: "decimal" } }}
+                helperText={
+                  err(`${key}.amount_cents`) ??
+                  // Said straight away, so the bar not moving isn't a mystery.
+                  (isNegativeAmount(r.amount) ? NEGATIVE_AMOUNT : undefined)
+                }
+                slotProps={{
+                  htmlInput: { inputMode: "decimal" },
+                  // A fixed minus sign: the office types the number, and it reads as negative.
+                  ...(r.refund && {
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <span aria-hidden="true" className="font-semibold text-[#5B3A84]">
+                            −$
+                          </span>
+                          <span className="sr-only">minus</span>
+                        </InputAdornment>
+                      ),
+                    },
+                  }),
+                }}
                 className="sm:col-span-2"
               />
               <TextField
                 select
-                label="Purpose"
+                label={r.refund ? "Type of work (optional)" : "Type of work"}
                 value={r.purpose}
                 onChange={(e) => setRow(i, { purpose: e.target.value })}
                 error={!!err(`${key}.purpose`)}
                 helperText={err(`${key}.purpose`)}
                 className="sm:col-span-4"
               >
+                {r.refund && <MenuItem value="">Not saying</MenuItem>}
                 {Object.entries(PURPOSES).map(([k, v]) => (
                   <MenuItem key={k} value={k}>
                     {v}
                   </MenuItem>
                 ))}
               </TextField>
-              {fields.trips && count("trips", "Number of trips", "Return journeys this covers")}
-              {fields.nights && count("nights", "Number of nights", "Nights this covers")}
-              {fields.arrangement && (
+              {fields.trips &&
+                !r.refund &&
+                count("trips", "Number of trips", "Return journeys this covers")}
+              {fields.nights &&
+                !r.refund &&
+                count("nights", "Number of nights", "Nights this covers")}
+              {fields.arrangement && !r.refund && (
                 <TextField
                   select
-                  label="Hotel, rented, owned?"
+                  label="Type of stay"
                   value={r.arrangement}
                   onChange={(e) => setRow(i, { arrangement: e.target.value })}
                   className="sm:col-span-2"
                 >
                   <MenuItem value="">Not saying</MenuItem>
-                  {Object.entries(ARRANGEMENTS).map(([k, v]) => (
+                  {Object.entries(ARRANGEMENT_CHOICES).map(([k, v]) => (
                     <MenuItem key={k} value={k}>
                       {v}
                     </MenuItem>
                   ))}
                 </TextField>
               )}
-              {fields.regions && (
+              {fields.regions && !r.refund && (
                 <TextField
                   label={regionsLabel(block.group, part)}
                   value={r.regions}
@@ -585,31 +685,31 @@ function LinesQuestion({
               <TextField
                 label={
                   r.purpose === "other"
-                    ? "What it was for (needed for Other)"
-                    : "What it was for (optional)"
+                    ? "In your own words (needed for Other)"
+                    : "In your own words (optional)"
                 }
                 value={r.detail}
                 onChange={(e) => setRow(i, { detail: e.target.value })}
                 error={!!err(`${key}.detail`)}
-                helperText={err(`${key}.detail`) ?? `${r.detail.length}/200`}
-                slotProps={{ htmlInput: { maxLength: 200 } }}
+                helperText={err(`${key}.detail`) ?? `${r.detail.length}/${MAX_DETAIL}`}
+                slotProps={{ htmlInput: { maxLength: MAX_DETAIL } }}
                 multiline
                 className="sm:col-span-6"
               />
               <div className="sm:col-span-6">
                 {mine.length > 1 ? (
                   <Button size="small" onClick={() => setRows(bf.rows.filter((_, j) => j !== i))}>
-                    Remove line {n + 1}
+                    Remove {kind.toLowerCase()} {nth}
                   </Button>
                 ) : (
                   !isBlank(r) && (
                     <Button
                       size="small"
                       onClick={() =>
-                        setRows(bf.rows.map((x, j) => (j === i ? emptyRow(x.part) : x)))
+                        setRows(bf.rows.map((x, j) => (j === i ? emptyRow(x.part, x.refund) : x)))
                       }
                     >
-                      Clear this line
+                      Clear this {kind.toLowerCase()}
                     </Button>
                   )
                 )}
@@ -618,14 +718,71 @@ function LinesQuestion({
           );
         })}
       </div>
-      {mine.length < MAX_ENTRIES && (
-        <Button
-          className="mt-3 min-h-11"
-          onClick={() => setRows([...bf.rows, emptyRow(part ?? "")])}
-        >
-          Add a line
-        </Button>
+      {mine.length < MAX_ENTRIES ? (
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Button
+            variant="outlined"
+            className="min-h-11"
+            onClick={() => setRows([...bf.rows, emptyRow(part ?? "")])}
+          >
+            Add an expense
+          </Button>
+          {/* Quieter: most figures have no refund in them. */}
+          <Button
+            size="small"
+            className="min-h-11"
+            onClick={() => setRows([...bf.rows, emptyRow(part ?? "", true)])}
+          >
+            Add a refund
+          </Button>
+        </div>
+      ) : (
+        <p className="mt-3 mb-0 text-[0.875rem] text-[#4A525C]">
+          That&apos;s the most for one figure ({MAX_ENTRIES}). Combine smaller ones if you need to.
+        </p>
       )}
     </>
+  );
+}
+
+/** "nil, so ..." as the start of a sentence. */
+function sentence(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * A figure below zero: nothing to describe, but the office may say something about it. Light
+ * touch: the disclosure's tint and border, no bar and no lines.
+ */
+function RefundNote({
+  heading,
+  text,
+  value,
+  error,
+  onChange,
+}: {
+  heading?: string;
+  text: string;
+  value: string;
+  error?: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="rounded border-l-4 border-[#8E79B0] bg-[#F5F1FA] p-4">
+      {heading && <p className="mt-0 mb-1 font-semibold">{heading}</p>}
+      <p className="mt-0 mb-3 text-[0.9375rem] text-[#4A525C]">{text}.</p>
+      <TextField
+        label="Anything worth knowing about this refund? (optional)"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        error={!!error}
+        helperText={error ?? `${value.length}/${REFUND_NOTE_MAX}`}
+        slotProps={{ htmlInput: { maxLength: REFUND_NOTE_MAX } }}
+        multiline
+        minRows={2}
+        fullWidth
+        sx={{ "& .MuiInputBase-root": { backgroundColor: "#fff" } }}
+      />
+    </div>
   );
 }

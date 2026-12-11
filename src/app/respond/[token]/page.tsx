@@ -70,6 +70,7 @@ async function Invitation({ token }: { token: string }) {
           <QuestionPreview
             blocks={inv.blocks}
             info={inv.info}
+            adjustments={inv.adjustments}
             parliament={inv.round.source === "parliament"}
           />
         </section>

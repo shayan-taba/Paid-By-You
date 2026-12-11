@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { answerSchema, parseDollars, remainders, tidyAnswer } from "./answer";
+import {
+  answerSchema,
+  barParts,
+  sumLines,
+  entrySchema,
+  MAX_DETAIL,
+  parseDollars,
+  remainders,
+  tidyAnswer,
+} from "./answer";
 
 describe("answer validation", () => {
   it("reads dollar amounts as typed", () => {
@@ -22,8 +31,8 @@ describe("answer validation", () => {
     ).toBe(true);
   });
 
-  it("allows at most 5 lines a figure", () => {
-    const entries = Array.from({ length: 6 }, () => ({ amount_cents: 1, purpose: "party" }));
+  it("allows at most 8 lines a figure", () => {
+    const entries = Array.from({ length: 9 }, () => ({ amount_cents: 1, purpose: "party" }));
     expect(answerSchema.safeParse({ blocks: { travel: { entries } } }).success).toBe(false);
   });
 
@@ -100,19 +109,82 @@ describe("answer validation", () => {
     expect(r.travel?.parts?.international).toEqual({ described: 0, notDescribed: 600, over: 0 });
   });
 
-  it("allows 5 lines for each part of split travel", () => {
+  it("allows 8 lines for each part of split travel", () => {
     const line = (part: "domestic" | "international") => ({
       amount_cents: 1,
       purpose: "party" as const,
       part,
     });
-    const ok = [...Array(5)]
+    const ok = [...Array(8)]
       .map(() => line("domestic"))
-      .concat([...Array(5)].map(() => line("international")));
+      .concat([...Array(8)].map(() => line("international")));
     expect(answerSchema.safeParse({ blocks: { travel: { entries: ok } } }).success).toBe(true);
-    const tooMany = [...Array(6)].map(() => line("domestic"));
+    const tooMany = [...Array(9)].map(() => line("domestic"));
     expect(answerSchema.safeParse({ blocks: { travel: { entries: tooMany } } }).success).toBe(
       false,
     );
+  });
+
+  it("never counts a negative part (a refund) as lines over the figure", () => {
+    const r = remainders(
+      [
+        {
+          group: "travel",
+          officialCents: 300000,
+          parts: [
+            { part: "domestic", officialCents: -200000 },
+            { part: "international", officialCents: 500000 },
+          ],
+        },
+      ],
+      {
+        blocks: {
+          travel: {
+            entries: [{ amount_cents: 500000, purpose: "party", part: "international" }],
+          },
+        },
+      } as never,
+    );
+    expect(r.travel!.over).toBe(0);
+    expect(r.travel!.notDescribed).toBe(0);
+    expect(r.travel!.parts!.domestic).toEqual({ described: 0, notDescribed: 0, over: 0 });
+  });
+
+  it("treats a negative figure as nothing to describe", () => {
+    const r = remainders([{ group: "accommodation_other", officialCents: -5000 }], {
+      blocks: {},
+    } as never);
+    expect(r.accommodation_other).toEqual({ described: 0, notDescribed: 0, over: 0 });
+  });
+});
+
+describe("in your own words limit", () => {
+  const withDetail = (detail: string) => ({
+    entries: [{ amount_cents: 100, purpose: "electorate", detail }],
+  });
+  it("allows up to MAX_DETAIL characters on a line", () => {
+    expect(entrySchema.safeParse(withDetail("a".repeat(MAX_DETAIL)).entries[0]).success).toBe(true);
+    const over = entrySchema.safeParse(withDetail("a".repeat(MAX_DETAIL + 1)).entries[0]);
+    expect(over.error?.issues[0]?.message).toBe(`Up to ${MAX_DETAIL} characters`);
+  });
+  it("is 400", () => expect(MAX_DETAIL).toBe(400));
+});
+
+describe("refund lines", () => {
+  it("count against the figure, net never below zero", () => {
+    expect(sumLines([{ amount_cents: 1000 }, { amount_cents: 300, refund: true }])).toBe(700);
+    expect(sumLines([{ amount_cents: 100 }, { amount_cents: 300, refund: true }])).toBe(0);
+  });
+
+  it("trim the bar from the last expense back", () => {
+    expect(
+      barParts([{ amount_cents: 500 }, { amount_cents: 300 }, { amount_cents: 400, refund: true }]),
+    ).toEqual([400, 0, 0]);
+  });
+
+  it("don't need a type of work, but expenses do", () => {
+    expect(entrySchema.safeParse({ amount_cents: 100, refund: true }).success).toBe(true);
+    const r = entrySchema.safeParse({ amount_cents: 100 });
+    expect(r.error?.issues[0]?.path).toEqual(["purpose"]);
   });
 });
