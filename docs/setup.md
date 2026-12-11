@@ -22,7 +22,7 @@ pnpm dev                      # http://localhost:3000
 
 `.env.local` is ignored by git. The publishable key is designed to be public. The secret key is only used by scripts and server routes and never goes in the repo.
 
-For the import scripts, set `SUPABASE_SECRET_KEY` in `.env.local` to the local **service role key**: `pnpm exec supabase status -o env` prints it as `SERVICE_ROLE_KEY`. Some CLI versions reject the `sb_secret_` key for database calls (`PGRST301 Expected 3 parts in JWT`). In production, use the project's secret key.
+For the import scripts, set `SUPABASE_SECRET_KEY` in `.env.local` to the local **service role key**: `pnpm exec supabase status -o env` prints it as `SERVICE_ROLE_KEY`. Some CLI versions reject the `sb_secret_` key for database calls (`PGRST301 Expected 3 parts in JWT`). Keep `.env.local` on the local database: the scripts refuse a hosted URL there. Production commands use `.env.production.local` through `pnpm prod` (see "Production commands").
 
 Local emails, including sign-in codes, are caught by Mailpit at http://127.0.0.1:54324. Supabase Studio is at http://127.0.0.1:54323.
 
@@ -316,6 +316,21 @@ A quarter that spans an election, such as October to December 2023 or 2026, give
 - **An MP elected for the first time** is linked to the new Parliament only.
 - **A returning MP** is linked to both, and `spans_election` is true, so the site labels the figure as covering both.
 - **An MP with no term overlapping the quarter** stops the import with a review item. Accepting it saves the figure with no Parliament, and the site shows it as costs processed after the MP left. The October to December 2023 release also lists MPs from the 53rd Parliament who weren't re-elected. Import the Member Terms file with `--since 53` before importing it. Otherwise about 35 names will come up as unmatched.
+
+## Production commands
+
+The data commands (ingest, review, releases, disclosure, photos, import:members, mps:import-current) run from your own computer. Against production, run them through `pnpm prod`:
+
+```
+pnpm prod releases                          # read-only: runs straight away
+pnpm prod releases publish --all            # may write: asks you to type "prod"
+pnpm prod disclosure invite <round> --send
+```
+
+- `pnpm prod` reads `.env.production.local` (gitignored) and nothing else: the hosted project's `NEXT_PUBLIC_SUPABASE_URL` and secret key (`SUPABASE_SECRET_KEY`, Settings > API keys), plus the email and `DISCLOSURE_*` settings for sending. Copy `.env.example` to start it. Keep it off shared or synced folders.
+- It prints the database it's about to use. Anything that isn't a plain listing (releases, review list/show/find, disclosure list/status/emails, and ingest without `--commit`) asks you to type "prod" first.
+- `.env.local` stays on the local database. If it ever points at a hosted one, every script stops and says so, so an edit there can't quietly turn local commands into production ones.
+- The secret key never goes in Vercel's `NEXT_PUBLIC_` variables. Vercel has its own copy for the server routes.
 
 ## Deploying
 
