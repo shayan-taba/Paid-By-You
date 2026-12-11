@@ -24,6 +24,7 @@ export function SiteFooter() {
           <AppLink href="/about">How it works and who runs it</AppLink> ·{" "}
           <AppLink href="/method">Method</AppLink> ·{" "}
           <AppLink href="/corrections">Corrections</AppLink> ·{" "}
+          <AppLink href="/data">Download the data</AppLink> ·{" "}
           <AppLink href="/office/sign-in">For MP offices</AppLink>
           {source && (
             <>

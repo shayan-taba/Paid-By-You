@@ -5,12 +5,14 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
+import { DownloadLinks } from "@/components/DownloadLinks";
 import { PartyTag } from "@/components/PartyTag";
 import { DisclosurePanel } from "@/components/disclosure/DisclosurePanel";
 import { ResponseSummary } from "@/components/disclosure/ResponseSummary";
 import { StatusBadge } from "@/components/disclosure/StatusBadge";
 import { formatNzDate, formatPeriod } from "@/lib/format";
 import { partyName } from "@/lib/parties";
+import { DATASETS, downloadHref } from "@/lib/data/downloads-model";
 import type { SentRound } from "@/lib/data/responses";
 import { byParty, countStatuses, sortByName, type ResponseRow } from "@/lib/data/responses-model";
 
@@ -47,6 +49,21 @@ export function RoundResponses({
         <DisclosurePanel label="Who answered">
           <ResponseSummary counts={counts} />
         </DisclosurePanel>
+        <DownloadLinks
+          className="mt-3"
+          lead="Download this quarter as CSV:"
+          links={[
+            {
+              href: downloadHref(DATASETS.explanations.file, { quarters: [round.key] }),
+              label: "Every answer",
+              voice: true,
+            },
+            {
+              href: downloadHref(DATASETS.expenses.file, { quarters: [round.key] }),
+              label: "Every MP's figures",
+            },
+          ]}
+        />
       </section>
 
       <section aria-labelledby="party-heading" className="mb-10">

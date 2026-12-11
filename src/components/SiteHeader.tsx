@@ -38,6 +38,11 @@ export function SiteHeader() {
                 Who answered
               </AppLink>
             </li>
+            <li>
+              <AppLink href="/data" underline="hover" color="text.primary">
+                Data
+              </AppLink>
+            </li>
             <NavMenu label="How it works" href="/about" items={HOW_IT_WORKS} />
           </ul>
         </nav>

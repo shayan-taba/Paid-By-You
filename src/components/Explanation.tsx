@@ -8,20 +8,11 @@ import {
   coveredByDia,
   FIRST_ROUND,
   FIRST_ROUND_END,
+  invitationFor,
   quarterKey,
   type QuarterFigures,
 } from "@/lib/data/public-model";
 import { formatPeriod } from "@/lib/format";
-
-/** The invitation that asked about this quarter's figures, if any. */
-export function invitationFor(q: QuarterFigures, invitations: InvitationView[]) {
-  return invitations.find(
-    (i) =>
-      i.round.source === q.source &&
-      i.round.periodStart === q.periodStart &&
-      i.round.periodEnd === q.periodEnd,
-  );
-}
 
 /** Where a quarter's figures stand on explanations, in one line. */
 export function Explanation({

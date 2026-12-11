@@ -9,6 +9,7 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
+import { DownloadLinks } from "@/components/DownloadLinks";
 import { MpPhoto } from "@/components/MpPhoto";
 import { PartyTag } from "@/components/PartyTag";
 import { LatestQuarter } from "@/components/LatestQuarter";
@@ -16,6 +17,7 @@ import { OnThisPage } from "@/components/OnThisPage";
 import { SOURCE, SourceSpending } from "@/components/SourceSpending";
 import { ExplanationRecord } from "@/components/disclosure/ExplanationRecord";
 import { InTheirWords } from "@/components/disclosure/InTheirWords";
+import { DATASETS, downloadHref } from "@/lib/data/downloads-model";
 import { latestAsked } from "@/lib/data/own-words-model";
 import { allNil, latestQuarter } from "@/lib/data/public-model";
 import { getMpInvitations } from "@/lib/data/disclosure";
@@ -121,6 +123,32 @@ async function Profile({ slug }: { slug: string }) {
                 invitations={invitations}
               />
             ))}
+            {spending.length > 0 && (
+              <DownloadLinks
+                className="mt-8"
+                lead={`Download ${mp.full_name}'s figures as CSV:`}
+                links={[
+                  {
+                    href: downloadHref(DATASETS.expenses.file, { mps: [mp.slug] }),
+                    label: "Expenses",
+                  },
+                  {
+                    href: downloadHref(DATASETS.columns.file, { mps: [mp.slug] }),
+                    label: "Every column",
+                  },
+                  ...(invitations.length
+                    ? [
+                        {
+                          href: downloadHref(DATASETS.explanations.file, { mps: [mp.slug] }),
+                          label: "Explanations",
+                          voice: true,
+                        },
+                      ]
+                    : []),
+                  { href: "/data", label: "All MPs", page: true as const },
+                ]}
+              />
+            )}
           </section>
           <section id="terms" aria-labelledby="terms-heading" className="mt-12 scroll-mt-6">
             <Typography variant="h2" id="terms-heading" gutterBottom>

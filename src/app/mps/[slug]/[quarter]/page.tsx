@@ -4,16 +4,18 @@ import { notFound } from "next/navigation";
 import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
 import { AppLink } from "@/components/AppLink";
+import { DownloadLinks } from "@/components/DownloadLinks";
 import { StatusLine } from "@/components/disclosure/StatusLine";
 import { RulesLink } from "@/components/RulesLink";
 import { AnswerBlocks } from "@/components/disclosure/AnswerBlocks";
 import { DisclosurePanel } from "@/components/disclosure/DisclosurePanel";
 import { OwnWords } from "@/components/disclosure/OwnWords";
 import { currentAnswer } from "@/components/disclosure/remainderTotal";
-import { Explanation, invitationFor } from "@/components/Explanation";
+import { Explanation } from "@/components/Explanation";
 import { getMpInvitations, type InvitationView } from "@/lib/data/disclosure";
-import { notes, SOURCE } from "@/components/SourceSpending";
-import { quarterByKey, type QuarterFigures } from "@/lib/data/public-model";
+import { DATASETS, downloadHref } from "@/lib/data/downloads-model";
+import { SOURCE } from "@/components/SourceSpending";
+import { invitationFor, notes, quarterByKey, type QuarterFigures } from "@/lib/data/public-model";
 import { getProfile } from "@/lib/data/public-data";
 import { formatDollars, formatNzDate, formatPeriod } from "@/lib/format";
 
@@ -68,6 +70,20 @@ async function Quarter({ slug, quarter }: { slug: string; quarter: string }) {
           invitations={invitations}
         />
       ))}
+      <DownloadLinks
+        lead="Download this quarter as CSV:"
+        links={[
+          {
+            href: downloadHref(DATASETS.expenses.file, { mps: [slug], quarters: [quarter] }),
+            label: mp.full_name,
+          },
+          {
+            href: downloadHref(DATASETS.expenses.file, { quarters: [quarter] }),
+            label: "Every MP",
+          },
+          { href: "/data", label: "More downloads", page: true },
+        ]}
+      />
     </article>
   );
 }

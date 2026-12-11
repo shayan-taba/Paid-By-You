@@ -10,21 +10,21 @@ import { ColumnInfo } from "@/components/ColumnInfo";
 import { RulesLink } from "@/components/RulesLink";
 import { LATEST_COUNT, SHOW_ALL_HIDDEN } from "@/components/showAll";
 import { ShowAllQuarters } from "@/components/ShowAllQuarters";
-import { invitationFor } from "@/components/Explanation";
 import { STATES } from "@/components/disclosure/identity";
 import { StatusBadge } from "@/components/disclosure/StatusBadge";
 import type { InvitationView } from "@/lib/data/disclosure";
 import {
   allNil,
   coveredByDia,
+  explanationState,
   FIRST_ROUND,
   FIRST_ROUND_END,
-  hasNegative,
-  NEGATIVE_FIGURE_NOTE,
+  invitationFor,
+  notes,
   quarterKey,
   type QuarterFigures,
 } from "@/lib/data/public-model";
-import { formatDollars, formatPeriod, ordinal } from "@/lib/format";
+import { formatDollars, formatPeriod } from "@/lib/format";
 
 export const SOURCE = {
   parliament: {
@@ -52,20 +52,6 @@ export const SOURCE = {
     rules: null,
   },
 } as const;
-
-export function notes(q: QuarterFigures, all: QuarterFigures[]): string[] {
-  const out: string[] = [];
-  if (q.spansElection) {
-    out.push(
-      `Covers time in the ${q.parliaments.map(ordinal).join(" and ")} Parliaments; the figure can't be split.`,
-    );
-  }
-  if (q.afterLeaving) out.push("Processed after the MP left Parliament.");
-  if (hasNegative(q)) out.push(NEGATIVE_FIGURE_NOTE);
-  if (coveredByDia(q, all)) out.push("Nil here: costs were met by DIA while a minister.");
-  for (const f of q.footnotes) out.push(f.text ? `Note ${f.mark}: ${f.text}` : `Note ${f.mark}.`);
-  return out;
-}
 
 /**
  * One source's quarters for an MP: chart, the latest quarters by comparison group (all on
@@ -258,16 +244,11 @@ function QuarterStatus({
   slug: string;
   invitations: InvitationView[];
 }) {
+  // Quarters before the first round are marked too, so a blank never reads as ignored.
+  const state = explanationState(q, invitations);
+  if (!state) return <span className="text-[#4A525C]">–</span>;
   const inv = invitationFor(q, invitations);
-  if (!inv) {
-    // Quarters before the first round are marked too, so a blank never reads as ignored.
-    return (q.groups.total ?? 0) > 0 ? (
-      <StatusBadge state="not_asked" />
-    ) : (
-      <span className="text-[#4A525C]">–</span>
-    );
-  }
-  if (!inv.versions.length) return <StatusBadge state={inv.status} />;
+  if (!inv?.versions.length) return <StatusBadge state={state} />;
   return (
     <AppLink
       href={`/mps/${slug}/${quarterKey(q.periodEnd)}#answer-parliament`}

@@ -21,13 +21,15 @@ Dec 8, 2026
 | --- | --- |
 | Official data coverage | Every quarter since 2023 for all current MPs, published within 14 days of release |
 | MP response rate | At least 15% of MPs answer one or more questions in a quarter |
-| Disputed figures | Fewer than 1 data error per quarter reported and confirmed |
+| Data errors | Fewer than 1 data error per quarter reported and confirmed |
 | Reach | At least 1 media story citing the site |
-| Right of reply | Every MP is invited to respond before their quarter page is published |
+| Right of reply | Every MP with figures to explain is invited to respond within 7 days of each release |
 
 **In scope (first release).** Parliamentary Service quarterly expenses, DIA ministerial expenses, per-MP profile pages, comparisons and outlier flags, a fixed quarterly question set on Parliamentary Service figures, published answers and a response-rate table. Ministers' DIA figures are shown but not asked about in v1 (ADR-016).
 
 **Out of scope.** Itineraries, real-time locations or names of family members. Free-text public Q&A between citizens and MPs. Political commentary or ratings of MPs. Local government and other countries. Paid features.
+
+**Figures as published.** The site mirrors Parliament's and DIA's figures exactly as they publish them; offices add context in their own answers, and errors are corrected at the source (J3).
 
 ## Personas
 
@@ -40,7 +42,7 @@ Dec 8, 2026
 
 ## User stories
 
-The first public release needs 11 Must stories. A plain-email pilot with 10 MPs runs first. At launch, MPs answer through the online form, with email replies as a fallback (ADR-002 in the Decision log).
+The first public release needs 10 Must stories. A plain-email pilot with 10 MPs runs first. At launch, MPs answer through the online form, with email replies as a fallback (ADR-002 in the Decision log).
 
 | ID | Persona | Priority | Story | Acceptance criteria |
 | --- | --- | --- | --- | --- |
@@ -54,7 +56,6 @@ The first public release needs 11 Must stories. A plain-email pilot with 10 MPs 
 | J3 | Journalist | Should | As a journalist, I want a public log of corrections, so I can trust and cite the data. | Every change to published data or answers has a dated log entry with reason. |
 | J4 | Journalist | Could | As a researcher, I want a read-only API, so I can build on the data. | Documented JSON endpoints for MPs, quarters and answers; rate-limited. |
 | M1 | MP / staff | Must | As an MP's office, I want each quarter's questions sent to my official address with my own figures filled in, so answering is quick. | Sent to the MP's parliament.govt.nz address; shows that MP's figures; 3 to 5 questions; 21-day deadline stated. |
-| M2 | MP / staff | Must | As an MP's office, I want to see and correct my page before it is published, so I am not misrepresented. | Preview link sent at least 7 days before publishing; a disputed figure is marked "disputed by MP" until resolved. |
 | M3 | MP / staff | Must | As an MP's office, I want to answer by replying to the email if I prefer not to use the form, so I need no new account. | Every invitation offers "Answer online (recommended), or simply reply to this email", with the questions numbered in the body; a reply from the official or a delegated address that passes the parliament.govt.nz DKIM and SPF checks is accepted; admin maps it to the questions; MP gets a confirmation. |
 | M4 | MP / staff | Must | As an MP's office, I want an online form with structured fields, so answers are consistent and quick. | Sign-in with a 6-digit email code sent to the official or delegated address (ADR-003); fields per question (choice, number, short text); save draft; submit. |
 | M5 | MP / staff | Should | As an MP's office, I want to edit a published answer, so I can fix mistakes. | Edit creates a new version; earlier version stays visible in the history. Editable until the next quarter's invitations go out; after that, corrections go through admin. |
