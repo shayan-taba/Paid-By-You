@@ -33,6 +33,7 @@ const SECTIONS = [
   ["privacy", "Privacy and what we keep"],
   ["who", "Who runs it"],
   ["funding", "How it's funded"],
+  ["common-questions", "Common questions"],
 ] as const;
 
 const TIMELINE: { when: string; title: string; text: string; glyph?: Glyph }[] = [
@@ -113,6 +114,50 @@ const EXAMPLE = {
     { cents: 238000, text: "Select committee: 3 trips, Wellington" },
   ],
 };
+
+const COMMON_QUESTIONS: { q: string; a: React.ReactNode }[] = [
+  {
+    q: "How is this different from Parliament's release, or other expense sites?",
+    a: (
+      <>
+        Parliament publishes totals, and other sites chart those same totals. Paid By You also asks
+        each MP&apos;s office what the money was for, shows the answer beside the figures, and lets
+        you <AppLink href="/compare">compare an MP with similar MPs</AppLink>.
+      </>
+    ),
+  },
+  {
+    q: "Does a high figure mean an MP did something wrong?",
+    a: (
+      <>
+        Not on its own, and the site doesn&apos;t decide either way. Distance from Wellington, the
+        size of an electorate and an MP&apos;s roles can all raise costs, which is why each office
+        is asked what the money was for. A flag marks a figure well above similar MPs&apos;, so
+        it&apos;s easy to find. <AppLink href="/method#flags">How figures are flagged</AppLink>
+      </>
+    ),
+  },
+  {
+    q: "Why aren't ministers asked about their spending as ministers?",
+    a: (
+      <>
+        While someone is a minister, the Department of Internal Affairs pays their travel and
+        accommodation, whether it was for ministerial, parliamentary or caucus work, so there&apos;s
+        no single office to ask about it. Those figures are still shown, marked &quot;Not
+        asked&quot;, and this may change. <AppLink href="/method#sources">Sources</AppLink>
+      </>
+    ),
+  },
+  {
+    q: "Can I use the data?",
+    a: (
+      <>
+        Yes. Every figure and every published answer can be downloaded as a CSV file, with the
+        official source of each row. <AppLink href="/data">Download the data</AppLink>
+      </>
+    ),
+  },
+];
 
 export default function HowItWorksPage() {
   const contact = process.env.DISCLOSURE_CONTACT;
@@ -414,6 +459,24 @@ export default function HowItWorksPage() {
             you find it useful, you can <ExternalLink href={donate}>buy me a coffee</ExternalLink>.
           </Typography>
         )}
+      </section>
+
+      <section
+        id="common-questions"
+        aria-labelledby="common-questions-heading"
+        className="max-w-3xl scroll-mt-6"
+      >
+        <Typography variant="h2" id="common-questions-heading" gutterBottom>
+          Common questions
+        </Typography>
+        <dl className="m-0 flex flex-col gap-5">
+          {COMMON_QUESTIONS.map(({ q, a }) => (
+            <div key={q}>
+              <dt className="mb-1 font-semibold">{q}</dt>
+              <dd className="m-0">{a}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
     </div>
   );
