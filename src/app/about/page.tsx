@@ -14,6 +14,7 @@ import { VOICE_SHADES, type DisclosureState, type Glyph } from "@/components/dis
 import { formatDollars } from "@/lib/format";
 import { donateUrl, sourceCodeUrl } from "@/lib/source-url";
 import { pageMeta } from "@/lib/seo/meta";
+import { REMINDER_DAY, RESPONSE_DAYS } from "@/lib/data/response-window";
 
 export const metadata: Metadata = pageMeta({
   title: "How it works",
@@ -49,13 +50,13 @@ const TIMELINE: { when: string; title: string; text: string; glyph?: Glyph }[] =
     glyph: "invited",
   },
   {
-    when: "Day 14",
+    when: `Day ${REMINDER_DAY}`,
     title: "One reminder",
     text: "Only offices that haven't answered or declined get a reminder. There are no others.",
     glyph: "invited",
   },
   {
-    when: "Day 21",
+    when: `Day ${RESPONSE_DAYS}`,
     title: "The deadline",
     text: 'An MP who hasn\'t answered by now is shown as "No response". An answer that comes later is still published, marked "Answered late".',
     glyph: "no_response",
@@ -86,11 +87,17 @@ const QUESTIONS: [string, string][] = [
 ];
 
 const STATUS_MEANINGS: [DisclosureState, string][] = [
-  ["invited", "The office has been asked, and the 21 days haven't passed."],
-  ["answered", "The office answered within 21 days. Its answer is beside the figures."],
-  ["answered_late", "The office answered after the 21 days. The answer is published all the same."],
+  ["invited", `The office has been asked, and the ${RESPONSE_DAYS} days haven't passed.`],
+  [
+    "answered",
+    `The office answered within ${RESPONSE_DAYS} days. Its answer is beside the figures.`,
+  ],
+  [
+    "answered_late",
+    `The office answered after the ${RESPONSE_DAYS} days. The answer is published all the same.`,
+  ],
   ["declined", "The office said it won't answer this quarter."],
-  ["no_response", "21 days passed with no answer and no decline."],
+  ["no_response", `${RESPONSE_DAYS} days passed with no answer and no decline.`],
   ["withdrawn", "The office took its answer down. The date and its reason stay visible."],
   [
     "not_asked",

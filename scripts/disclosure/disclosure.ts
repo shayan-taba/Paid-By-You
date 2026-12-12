@@ -13,8 +13,8 @@
  *                                       (default folder data/emails; dry run without --commit)
  *   pnpm disclosure invite <round>                          dry run: recipients and one preview
  *   pnpm disclosure invite <round> --test-to <address>      sends one preview to you, changes nothing
- *   pnpm disclosure invite <round> --send                   sends, and starts the 21 days
- *   pnpm disclosure remind <round> [--send]                 day 14, only MPs who haven't answered
+ *   pnpm disclosure invite <round> --send                   sends, and starts the 21 days (RESPONSE_DAYS)
+ *   pnpm disclosure remind <round> [--send]                 day 14 (REMINDER_DAY), only MPs who haven't answered
  *   ... invite or remind with --only <slug>                 just that MP
  *   ... invite --send --skip-missing                        send although some MPs have no address
  *   pnpm disclosure status <round>                          every MP's status and remainder
@@ -44,6 +44,7 @@ import { parseArgs } from "node:util";
 import type { ExpenseGroup, ExpenseSource } from "../../src/lib/data/expense-columns";
 import { formatDollars, formatPeriod } from "../../src/lib/format";
 import { FIRST_ROUND } from "../../src/lib/data/public-model";
+import { RESPONSE_DAYS } from "../../src/lib/data/response-window";
 import { createScriptClient, runScript } from "../lib/db";
 import { dailyCap, providerName, sendMail, startOfNzDay } from "../../src/lib/mailer";
 import { decodeCsv, planEmails, readContacts, type Identity, type Mp } from "./email-import";
@@ -798,12 +799,12 @@ async function invite() {
     return;
   }
   checkCanSend(r);
-  // The 21 days start at the first send, so an MP added later gets less time.
+  // The RESPONSE_DAYS start at the first send, so an MP added later gets less time.
   if (noEmail.length && !opts["skip-missing"]) {
     throw new Error(
       `${noEmail.length} invited MPs have no official address, so nothing was sent. ` +
         "Add them with pnpm disclosure set-email <slug> <address>. To send to the rest anyway " +
-        "(anyone added later gets less of the 21 days), add --skip-missing.",
+        `(anyone added later gets less of the ${RESPONSE_DAYS} days), add --skip-missing.`,
     );
   }
 
@@ -888,9 +889,9 @@ async function invite() {
   );
 }
 
-/** Matches the database: the end of day 21 after sending, NZ time (approximate, for previews). */
+/** Matches the database: the end of day RESPONSE_DAYS after sending, NZ time (approximate, for previews). */
 function deadlineFrom(d: Date): Date {
-  return new Date(d.getTime() + 21 * 24 * 3600 * 1000);
+  return new Date(d.getTime() + RESPONSE_DAYS * 24 * 3600 * 1000);
 }
 
 async function remind() {
