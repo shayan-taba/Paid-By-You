@@ -58,8 +58,31 @@ export function footerGroups(opts: {
   ];
 }
 
+/** A small envelope, drawn like the site's other line icons. */
+function MailIcon() {
+  return (
+    <svg
+      width={16}
+      height={16}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      className="shrink-0"
+    >
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m3 7 9 6 9-6" />
+    </svg>
+  );
+}
+
 export function SiteFooter() {
   const groups = footerGroups({ donate: donateUrl(), source: sourceCodeUrl() });
+  const contact = process.env.DISCLOSURE_CONTACT;
   return (
     <footer className="mt-16 border-t border-[#D5D9DE] bg-[#F4F5F7]">
       <div className="mx-auto max-w-5xl px-4 py-8 text-sm text-[#4A525C]">
@@ -69,6 +92,19 @@ export function SiteFooter() {
             <p className="m-0 max-w-xs">
               Independent. Not affiliated with Parliament, any party or any MP.
             </p>
+            {contact && (
+              <p className="mt-3 mb-0">
+                <AppLink
+                  href={`mailto:${contact}`}
+                  underline="hover"
+                  color="inherit"
+                  className="inline-flex items-center gap-1.5 break-all"
+                >
+                  <MailIcon />
+                  {contact}
+                </AppLink>
+              </p>
+            )}
           </div>
           <nav aria-label="Footer" className="contents">
             {groups.map((g) => (
