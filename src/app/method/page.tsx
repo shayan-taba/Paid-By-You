@@ -184,9 +184,10 @@ export default function MethodPage() {
         <Typography className="mb-4 max-w-3xl">
           Every figure on the <AppLink href="/compare">compare page</AppLink> is shown beside the
           median for comparable MPs that quarter. A flag marks a figure that is well above that
-          median, so it&apos;s easy to find. It isn&apos;t a finding that anything is wrong: an MP
-          with a far-flung electorate, or a busy select committee, can have good reasons. Where the
-          office has explained its figures, what it said is shown beside the flag.
+          median, so it&apos;s easy to find. It isn&apos;t a finding either way: a far-flung
+          electorate or a busy select committee can raise costs, which is why offices are asked what
+          the money was for. Where the office has explained its figures, what it said is shown
+          beside the flag.
         </Typography>
         <div className="max-w-3xl rounded border border-[#D5D9DE] p-5">
           <p className="mt-0 mb-2 font-semibold">
@@ -247,15 +248,9 @@ export default function MethodPage() {
         <Typography className="mt-4 max-w-3xl">
           Flags are worked out by the database, the same way for the compare page, the data
           downloads and the questions sent to offices. Offices aren&apos;t asked about flags: every
-          line of an answer already says what the money was for. The threshold is a starting point
-          and may change. Any change will be dated on this page.
-        </Typography>
-        <Typography className="mt-3 max-w-3xl text-[0.9375rem]" color="text.secondary">
-          Changed 11 December 2026: flags are now shown, on the compare page. A second rule (more
-          than twice the MP&apos;s own median over their previous 4 quarters) was dropped, because
-          it marked changes of role rather than any comparison with other MPs; the compare
-          page&apos;s chart over time shows an MP&apos;s own history instead. Peer groups now use
-          the seat held that quarter, and groups of fewer than {MIN_PEERS} raise no flag.
+          line of an answer already says what the money was for. Flags only compare an MP with other
+          MPs; an MP&apos;s own figures over time are on the compare page&apos;s chart. The
+          threshold is a starting point and may change. Any change will be dated on this page.
         </Typography>
       </section>
 

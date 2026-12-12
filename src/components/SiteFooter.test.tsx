@@ -31,6 +31,19 @@ describe("SiteFooter", () => {
     ).toBe("/method#sources");
   });
 
+  it("shows the contact email as a mailto link in the first column", () => {
+    vi.stubEnv("DISCLOSURE_CONTACT", "hello@example.nz");
+    render(<SiteFooter />);
+    const email = screen.getByRole("link", { name: "hello@example.nz" });
+    expect(email.getAttribute("href")).toBe("mailto:hello@example.nz");
+  });
+
+  it("hides the contact email when DISCLOSURE_CONTACT is blank", () => {
+    vi.stubEnv("DISCLOSURE_CONTACT", "");
+    render(<SiteFooter />);
+    expect(screen.queryByRole("link", { name: /@/ })).toBeNull();
+  });
+
   it("hides the donation link when DONATE_URL is blank", () => {
     vi.stubEnv("DONATE_URL", "");
     render(<SiteFooter />);

@@ -50,7 +50,7 @@ export const PEER_NAMES: Record<PeerGroup, string> = {
 
 /** The words on a flag. A fact about the arithmetic, never a judgement (ADR-010). */
 export const FLAG_LABEL = "Over 2× the peer median";
-export const FLAG_NOTE = "This is a comparison, not a finding that anything is wrong.";
+export const FLAG_NOTE = "This is a comparison, not a finding either way.";
 
 /** One row of the figure_comparisons view. */
 export type ComparisonRow = {

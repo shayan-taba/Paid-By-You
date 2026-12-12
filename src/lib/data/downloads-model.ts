@@ -265,7 +265,7 @@ const comparisonColumns: CsvColumn<ExpenseRow>[] = [
   })),
   ...COMPARED_GROUPS.filter((g) => g !== "total").map((g): CsvColumn<ExpenseRow> => ({
     name: `${g}_over_2x_peer_median`,
-    description: `yes when ${CATEGORY_NAMES[g]} is more than twice the peer median and at least ${MIN_PEERS} MPs in the group have a figure above zero; otherwise no. A comparison, not a finding that anything is wrong.`,
+    description: `yes when ${CATEGORY_NAMES[g]} is more than twice the peer median and at least ${MIN_PEERS} MPs in the group have a figure above zero; otherwise no. A comparison, not a finding either way.`,
     value: (r) => (r.cmp[g] ? (r.cmp[g]!.flagged ? "yes" : "no") : null),
   })),
 ];

@@ -315,8 +315,8 @@ function HowItWorks() {
         </li>
         <li>
           A figure more than twice its median is marked &ldquo;Over 2× the peer median&rdquo;, when
-          at least {MIN_PEERS} MPs are in the group. That&apos;s a comparison, not a finding that
-          anything is wrong.
+          at least {MIN_PEERS} MPs are in the group. That&apos;s a comparison, not a finding either
+          way.
         </li>
         <li>
           Where the MP&apos;s office has explained its figures, what it said is shown beside each
