@@ -108,7 +108,7 @@ update public.invitations set sent_at = now(),
 select is((select (deadline_at at time zone 'Pacific/Auckland')::date
              - (invited_at at time zone 'Pacific/Auckland')::date
            from public.disclosure_rounds where id = 'd0000000-0000-0000-0000-000000000001'),
-          21, 'deadline is the end of day 21, NZ time');
+          public.response_days(), 'deadline is the end of day response_days() (21), NZ time');
 
 select throws_ok($$select public.prepare_round('d0000000-0000-0000-0000-000000000001')$$, 'P0001', null,
                  'questions can''t change after sending');
