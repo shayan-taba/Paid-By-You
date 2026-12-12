@@ -228,6 +228,7 @@ Checks only detect and report. They never import anything, and they never end a 
 | --- | --- | --- | --- |
 | `pnpm job:weekly`: new Member Terms CSV, and current MPs page vs database | Spare PC | Weekly | Something changed, or a check starts failing |
 | `/api/cron/heartbeat` | Vercel cron (Hobby, free) | Daily | The weekly checks haven't reported for 8 days |
+| `/api/cron/release-reminder` | Vercel cron (Hobby, free) | 8am NZDT / 7am NZST, 21st–28th of Feb, May, Aug, Nov | Today is the expected day for a new members' expense release (4th Thursday of the month), so check parliament.nz and ingest it |
 
 parliament.nz and data.govt.nz both block data-centre traffic, so the weekly job runs with a real Chromium on a home connection and posts its results to the site. The PC only holds `CRON_SECRET`, never the Supabase secret key.
 
@@ -356,7 +357,7 @@ In the dashboard:
 - SMTP: use the project's own domain, with SPF, DKIM and DMARC.
 - Plan: Pro before launch, for daily backups and no pausing (ADR-014).
 
-**Vercel:** import the repo. `vercel.json` pins functions to Sydney (`syd1`) and schedules the daily heartbeat. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, plus the variables under "Scheduled checks" and "Domains and search engines", and add the site's domain to Supabase's Auth URL settings.
+**Vercel:** import the repo. `vercel.json` pins functions to Sydney (`syd1`) and schedules the daily heartbeat and the release-day reminder. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, plus the variables under "Scheduled checks" and "Domains and search engines", and add the site's domain to Supabase's Auth URL settings.
 
 ## Domains and search engines
 
@@ -420,5 +421,5 @@ supabase/
   tests/database/           pgTAP tests
   templates/otp.html        Sign-in code email
   seed.sql                  Fictional local data
-vercel.json                 Sydney region and the daily heartbeat cron
+vercel.json                 Sydney region, the daily heartbeat and release-day reminder crons
 ```

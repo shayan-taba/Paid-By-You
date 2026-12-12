@@ -53,6 +53,8 @@ pnpm review list
 
 ### Each quarter: new releases
 
+On the day a release is expected (the 4th Thursday of Feb, May, Aug and Nov), `/api/cron/release-reminder` emails `REPORT_EMAIL` a reminder. After an election or the summer break Parliament can publish a few weeks later, so if it isn't up, check again the next week.
+
 Download both xlsx files (Parliament and DIA) into their folders, any name. Then:
 
 ```
