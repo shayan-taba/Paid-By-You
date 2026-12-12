@@ -101,8 +101,9 @@ async function Compare({ searchParams }: { searchParams: PageProps<"/compare">["
   const columns = quarter ? buildColumns(chosen, rows, quarter) : [];
 
   return (
-    <>
-      <div className="mb-8">
+    // While the picker is loading a new choice (data-pending), the figures below are dimmed.
+    <div className="group/compare">
+      <div className="mb-2">
         <ComparePicker
           options={options}
           chosen={chosen.map((c) => c.mp.slug)}
@@ -111,39 +112,41 @@ async function Compare({ searchParams }: { searchParams: PageProps<"/compare">["
         />
       </div>
 
-      {!chosen.length ? (
-        <HowItWorks />
-      ) : (
-        <>
-          <Typography variant="h2" className="mb-1">
-            {quarterLabel}
-          </Typography>
-          <SpansElection columns={columns} />
-          {SOURCES.map((s) => (
-            <SourceBlock key={s.source} {...s} columns={columns} />
-          ))}
-          <OverTime chosen={chosen} rows={rows} />
-          <DownloadLinks
-            className="mt-10"
-            lead="Download these MPs' figures as CSV:"
-            links={[
-              {
-                href: downloadHref(DATASETS.expenses.file, {
-                  mps: chosen.map((c) => c.mp.slug),
-                  quarters: quarter ? [quarter] : null,
-                }),
-                label: quarterLabel || "This quarter",
-              },
-              {
-                href: downloadHref(DATASETS.expenses.file, { mps: chosen.map((c) => c.mp.slug) }),
-                label: "Every quarter",
-              },
-              { href: "/data", label: "More downloads", page: true },
-            ]}
-          />
-        </>
-      )}
-    </>
+      <div className="transition-opacity duration-150 group-has-[[data-pending]]/compare:opacity-50 motion-reduce:transition-none">
+        {!chosen.length ? (
+          <HowItWorks />
+        ) : (
+          <>
+            <Typography variant="h2" className="mb-1">
+              {quarterLabel}
+            </Typography>
+            <SpansElection columns={columns} />
+            {SOURCES.map((s) => (
+              <SourceBlock key={s.source} {...s} columns={columns} />
+            ))}
+            <OverTime chosen={chosen} rows={rows} />
+            <DownloadLinks
+              className="mt-10"
+              lead="Download these MPs' figures as CSV:"
+              links={[
+                {
+                  href: downloadHref(DATASETS.expenses.file, {
+                    mps: chosen.map((c) => c.mp.slug),
+                    quarters: quarter ? [quarter] : null,
+                  }),
+                  label: quarterLabel || "This quarter",
+                },
+                {
+                  href: downloadHref(DATASETS.expenses.file, { mps: chosen.map((c) => c.mp.slug) }),
+                  label: "Every quarter",
+                },
+                { href: "/data", label: "More downloads", page: true },
+              ]}
+            />
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
