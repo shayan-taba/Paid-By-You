@@ -45,7 +45,12 @@ import {
   remainders,
   type Answer,
   type Remainder,
+  type LinePart,
   type TravelPart,
+  VIP_DETAIL_MAX,
+  VIP_HINT,
+  VIP_PART,
+  VIP_QUESTION,
   WELLINGTON_HINT,
   WELLINGTON_QUESTION,
 } from "@/lib/validation/answer";
@@ -54,6 +59,8 @@ import {
   nilLine,
   notAskedGroups,
   notAskedText,
+  PARTIAL_ANSWER,
+  refundHeading,
   type Adjustment,
 } from "@/lib/validation/questions";
 
@@ -67,9 +74,10 @@ function liveRemainders(blocks: Block[], form: FormState) {
         amount_cents: parseDollars(r.amount) ?? 0,
         ...(r.refund ? { refund: true } : {}),
         purpose: "other",
-        ...(r.part ? { part: r.part as TravelPart } : {}),
+        ...(r.part ? { part: r.part as LinePart } : {}),
       })),
       ...(bf.arrangement ? { arrangement: bf.arrangement as never } : {}),
+      ...(bf.vip_detail?.trim() ? { vip_detail: bf.vip_detail } : {}),
     };
   }
   return remainders(
@@ -151,13 +159,15 @@ export function AnswerForm({
   const err = (key: string) => errors[key];
   const { nil, negative } = notAskedGroups(blocks, adjustments);
   const nilText = nilLine(nil);
-  const refundBox = (group: string, part: string | null, cents: number, heading?: string) => {
+  // Sections after the figures are numbered on from them: whole refunds, family travel, the note.
+  const familyNumber = blocks.length + negative.length + 1;
+  const noteNumber = familyNumber + (parliament ? 1 : 0);
+  const refundBox = (group: string, part: string | null, cents: number, text?: string) => {
     const key = refundKey(group, part);
     return (
       <RefundNote
         key={key}
-        heading={heading}
-        text={cents < 0 ? sentence(NEGATIVE_NOTE) : sentence(notAskedText(cents))}
+        text={text ?? (cents < 0 ? sentence(NEGATIVE_NOTE) : sentence(notAskedText(cents)))}
         value={form.refunds[key] ?? ""}
         error={err(`refunds.${key}`)}
         onChange={(v) => setForm((f) => ({ ...f, refunds: { ...f.refunds, [key]: v } }))}
@@ -212,9 +222,9 @@ export function AnswerForm({
               aria-labelledby={`${headingId}-heading`}
               className="m-0 scroll-mt-6 border-0 p-0"
             >
-              <Typography variant="h3" component="h2" id={`${headingId}-heading`} className="mb-3">
+              <SectionHeading id={`${headingId}-heading`}>
                 {n + 1}. {QUESTION_NAMES[b.group]}: {formatDollars(b.officialCents)}
-              </Typography>
+              </SectionHeading>
               {b.group === ARRANGEMENT_ONLY ? (
                 <ArrangementQuestion
                   bf={bf}
@@ -246,6 +256,13 @@ export function AnswerForm({
                       )}
                       {p.officialCents < 0 ? (
                         refundBox(b.group, p.part, p.officialCents)
+                      ) : p.part === VIP_PART ? (
+                        <VipQuestion
+                          value={bf.vip_detail}
+                          official={p.officialCents}
+                          err={err(`blocks.${b.group}.vip_detail`)}
+                          onChange={(vip_detail) => setBlock(b.group, { vip_detail })}
+                        />
                       ) : p.officialCents === 0 ? (
                         <p className="m-0 text-[0.9375rem] text-[#4A525C]">
                           {sentence(notAskedText(0))}.
@@ -263,14 +280,20 @@ export function AnswerForm({
           );
         })}
 
-        {negative.map((a) =>
-          refundBox(
-            a.group,
-            null,
-            a.officialCents,
-            `${QUESTION_NAMES[a.group]}: ${formatDollars(a.officialCents)}`,
-          ),
-        )}
+        {/* A whole figure below zero: its own numbered section, at the same level as the figures. */}
+        {negative.map((a, k) => (
+          <section
+            key={a.group}
+            id={`q-${a.group}`}
+            aria-labelledby={`q-${a.group}-heading`}
+            className="scroll-mt-6"
+          >
+            <SectionHeading id={`q-${a.group}-heading`}>
+              {blocks.length + k + 1}. {refundHeading(a)}
+            </SectionHeading>
+            {refundBox(a.group, null, a.officialCents, "Nothing to explain")}
+          </section>
+        ))}
 
         {(nilText || info.length > 0) && (
           <div className="flex flex-col gap-1 text-[0.9375rem] text-[#4A525C]">
@@ -284,33 +307,46 @@ export function AnswerForm({
           </div>
         )}
 
+        {/* Headings at the same level as the figures', so these don't read as part of the last one. */}
         {parliament && (
-          <TextField
-            label={`${blocks.length + 1}. Family travel (number of trips)`}
-            value={form.family_trips}
-            onChange={(e) => setForm({ ...form, family_trips: e.target.value })}
-            error={!!err("family_trips")}
-            helperText={err("family_trips") ?? "A whole number, such as 0 or 2."}
-            slotProps={{ htmlInput: { inputMode: "numeric" } }}
-            className="w-full sm:w-96"
-          />
+          <section aria-labelledby="q-family-heading">
+            <SectionHeading id="q-family-heading">{familyNumber}. Family travel</SectionHeading>
+            <TextField
+              label="Number of trips family members took"
+              value={form.family_trips}
+              onChange={(e) => setForm({ ...form, family_trips: e.target.value })}
+              error={!!err("family_trips")}
+              helperText={err("family_trips") ?? "A whole number, such as 0 or 2."}
+              slotProps={{ htmlInput: { inputMode: "numeric" } }}
+              className="w-full sm:w-96"
+            />
+          </section>
         )}
-        <TextField
-          label="Anything you'd like readers to know about these figures? (optional)"
-          value={form.note}
-          onChange={(e) => setForm({ ...form, note: e.target.value })}
-          error={!!err("note")}
-          helperText={err("note") ?? `${form.note.length}/500`}
-          slotProps={{ htmlInput: { maxLength: 500 } }}
-          multiline
-          minRows={3}
-        />
+        <section aria-labelledby="q-note-heading">
+          <SectionHeading id="q-note-heading">
+            {noteNumber}. A note for readers (optional)
+          </SectionHeading>
+          <TextField
+            label="Anything you'd like readers to know about these figures?"
+            value={form.note}
+            onChange={(e) => setForm({ ...form, note: e.target.value })}
+            error={!!err("note")}
+            helperText={err("note") ?? `${form.note.length}/500`}
+            slotProps={{ htmlInput: { maxLength: 500 } }}
+            multiline
+            minRows={3}
+            fullWidth
+          />
+        </section>
 
-        <Typography variant="body2" color="text.secondary" className="max-w-2xl">
-          Readers will look for specifics, so include the detail that explains each figure. Leave
-          out anything that could put someone&apos;s safety or privacy at risk: upcoming travel,
-          home addresses and the names of family or staff.
-        </Typography>
+        <div className="flex max-w-2xl flex-col gap-2">
+          <Typography variant="body2" color="text.secondary">
+            Readers will look for specifics, so include the detail that explains each figure. Leave
+            out anything that could put someone&apos;s safety or privacy at risk: upcoming travel,
+            home addresses and the names of family or staff.
+          </Typography>
+          <Typography variant="body2">{PARTIAL_ANSWER}</Typography>
+        </div>
 
         <div className="flex flex-col gap-3">
           {toFix > 0 && (
@@ -382,6 +418,15 @@ export function AnswerForm({
 }
 
 type Err = (key: string) => string | undefined;
+
+/** A numbered section's heading: every section uses this, so they all read at the same level. */
+function SectionHeading({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <Typography variant="h3" component="h2" id={id} className="mb-3">
+      {children}
+    </Typography>
+  );
+}
 
 /** Where the office is up to: each section and how much of it is explained. */
 function Progress({ blocks, left }: { blocks: Block[]; left: ReturnType<typeof liveRemainders> }) {
@@ -528,6 +573,41 @@ function ArrangementQuestion({
           className="sm:col-span-3"
         />
       </div>
+    </>
+  );
+}
+
+/** VIP transport: one description covers the whole amount, so there are no lines. */
+function VipQuestion({
+  value,
+  official,
+  err,
+  onChange,
+}: {
+  value: string;
+  official: number;
+  err?: string;
+  onChange: (v: string) => void;
+}) {
+  const described = value.trim() ? official : 0;
+  return (
+    <>
+      <SectionBar
+        parts={described ? [described] : []}
+        official={official}
+        r={{ described, notDescribed: official - described, over: 0 }}
+      />
+      <p className="mt-0 mb-4 text-[0.9375rem]">{VIP_HINT}</p>
+      <TextField
+        label={`${VIP_QUESTION} (optional)`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        error={!!err}
+        helperText={err ?? `${value.length}/${VIP_DETAIL_MAX}`}
+        slotProps={{ htmlInput: { maxLength: VIP_DETAIL_MAX } }}
+        multiline
+        fullWidth
+      />
     </>
   );
 }
@@ -754,13 +834,11 @@ function sentence(text: string) {
  * touch: the disclosure's tint and border, no bar and no lines.
  */
 function RefundNote({
-  heading,
   text,
   value,
   error,
   onChange,
 }: {
-  heading?: string;
   text: string;
   value: string;
   error?: string;
@@ -768,7 +846,6 @@ function RefundNote({
 }) {
   return (
     <div className="rounded border-l-4 border-[#8E79B0] bg-[#F5F1FA] p-4">
-      {heading && <p className="mt-0 mb-1 font-semibold">{heading}</p>}
       <p className="mt-0 mb-3 text-[0.9375rem] text-[#4A525C]">{text}.</p>
       <TextField
         label="Anything worth knowing about this refund? (optional)"

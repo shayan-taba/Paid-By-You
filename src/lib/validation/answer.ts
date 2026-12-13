@@ -66,13 +66,29 @@ export const QUESTION_NAMES: Record<ExpenseGroup, string> = {
   total: "Total",
 };
 
-/** Travel's published parts, where the release splits it. VIP transport counts as domestic. */
+/**
+ * Travel's published parts, where the release splits it. VIP transport is its own part when
+ * it isn't nil (ADR-017, change of 12 December 2026); rounds prepared before then count it in
+ * domestic travel and say how much.
+ */
 export const TRAVEL_PARTS = {
   domestic: "Domestic travel",
   international: "International travel",
+  vip: "VIP transport",
 } as const;
 export type TravelPart = keyof typeof TRAVEL_PARTS;
 export const PART_KEYS = Object.keys(TRAVEL_PARTS) as TravelPart[];
+
+/** The parts explained with lines. VIP transport is answered in one description instead. */
+export const LINE_PARTS = ["domestic", "international"] as const satisfies TravelPart[];
+export type LinePart = (typeof LINE_PARTS)[number];
+export const VIP_PART = "vip" satisfies TravelPart;
+
+/** The VIP transport question: one description covers the whole amount, like Wellington. */
+export const VIP_QUESTION = "What was the VIP transport for?";
+export const VIP_HINT =
+  "VIP transport is the chauffeured car service. One answer covers the whole amount.";
+export const VIP_DETAIL_MAX = 300;
 
 /**
  * Wellington accommodation is always for being at Parliament, so it isn't split into lines:
@@ -164,7 +180,7 @@ export const entrySchema = z
     regions: z.string().trim().max(100, "Up to 100 characters").optional(),
     detail: z.string().trim().max(MAX_DETAIL, `Up to ${MAX_DETAIL} characters`).optional(),
     arrangement: z.enum(["owned", "rented", "hotel", "other"]).optional(),
-    part: z.enum(["domestic", "international"]).optional(),
+    part: z.enum(LINE_PARTS, "VIP transport is answered in one description, not lines").optional(),
   })
   .refine((e) => e.refund || e.purpose, {
     message: "Choose a type of work",
@@ -180,16 +196,22 @@ export const blockSchema = z
     // Up to MAX_ENTRIES lines, or that many for each part of split travel.
     entries: z
       .array(entrySchema)
-      .max(MAX_ENTRIES * PART_KEYS.length, `Up to ${MAX_ENTRIES} expenses and refunds`)
+      .max(MAX_ENTRIES * LINE_PARTS.length, `Up to ${MAX_ENTRIES} expenses and refunds`)
       .refine(
         (es) =>
-          ["", ...PART_KEYS].every(
+          ["", ...LINE_PARTS].every(
             (p) => es.filter((e) => (e.part ?? "") === p).length <= MAX_ENTRIES,
           ),
         `Up to ${MAX_ENTRIES} expenses and refunds`,
       ),
     arrangement: z.enum(["owned", "rented", "hotel", "other"]).optional(),
     arrangement_detail: z.string().trim().max(300, "Up to 300 characters").optional(),
+    /** Travel only, when there's VIP transport: covers the whole VIP amount. */
+    vip_detail: z
+      .string()
+      .trim()
+      .max(VIP_DETAIL_MAX, `Up to ${VIP_DETAIL_MAX} characters`)
+      .optional(),
     outlier_reason: z
       .enum([
         "large_or_remote_electorate",
@@ -220,7 +242,7 @@ export const answerSchema = z.object({
     .array(
       z.object({
         group: z.string(),
-        part: z.enum(["domestic", "international"]).optional(),
+        part: z.enum(PART_KEYS).optional(),
         note: z.string().trim().min(1).max(REFUND_NOTE_MAX, `Up to ${REFUND_NOTE_MAX} characters`),
       }),
     )
@@ -264,6 +286,7 @@ export function tidyAnswer(a: Answer): Answer {
     const block: BlockAnswer = { entries };
     if (b.arrangement) block.arrangement = b.arrangement;
     if (b.arrangement_detail) block.arrangement_detail = b.arrangement_detail;
+    if (b.vip_detail?.trim()) block.vip_detail = b.vip_detail.trim();
     if (b.outlier_reason) block.outlier_reason = b.outlier_reason;
     if (b.outlier_detail) block.outlier_detail = b.outlier_detail;
     if (entries.length || Object.keys(block).length > 1) blocks[group] = block;
@@ -334,10 +357,17 @@ export function remainders(
       out[b.group] = { described: d, notDescribed: figure - d, over: 0 };
     } else if (b.parts?.length) {
       const parts: Partial<Record<TravelPart, Remainder>> = {};
+      let vip = 0;
       for (const p of b.parts) {
-        const d = sumLines(entries.filter((e) => e.part === p.part));
         // A negative part (a net refund or adjustment) has nothing to describe.
         const figure = Math.max(p.officialCents, 0);
+        if (p.part === VIP_PART) {
+          // One description covers the whole VIP amount; it has no lines.
+          vip = block?.vip_detail?.trim() ? figure : 0;
+          parts[p.part] = { described: vip, notDescribed: figure - vip, over: 0 };
+          continue;
+        }
+        const d = sumLines(entries.filter((e) => e.part === p.part));
         parts[p.part] = {
           described: d,
           notDescribed: Math.max(figure - d, 0),
@@ -346,7 +376,7 @@ export function remainders(
       }
       const all = Object.values(parts);
       out[b.group] = {
-        described: sumLines(entries),
+        described: sumLines(entries) + vip,
         notDescribed: all.reduce((s, r) => s + r.notDescribed, 0),
         over: all.reduce((s, r) => s + r.over, 0),
         parts,

@@ -3,7 +3,13 @@
  * page that builds its starting point (server), so it must not be a client module.
  */
 import type { Block } from "@/lib/data/disclosure";
-import { ARRANGEMENT_ONLY, answerSchema, parseDollars, type Answer } from "@/lib/validation/answer";
+import {
+  ARRANGEMENT_ONLY,
+  answerSchema,
+  parseDollars,
+  VIP_PART,
+  type Answer,
+} from "@/lib/validation/answer";
 
 export type Row = {
   amount: string;
@@ -22,6 +28,8 @@ export type BlockForm = {
   rows: Row[];
   arrangement: string;
   arrangement_detail: string;
+  /** Travel only, when there's VIP transport: one description covers the whole VIP amount. */
+  vip_detail: string;
   outlier_reason: string;
   outlier_detail: string;
 };
@@ -49,13 +57,16 @@ export const emptyRow = (part = "", refund = false): Row => ({
   ...(refund ? { refund: true } : {}),
 });
 
-/** One empty line per part for split travel, else one empty line. */
+/** One empty line per part for split travel (VIP transport has no lines), else one empty line. */
 const startRows = (b: Block): Row[] =>
-  b.parts?.length ? b.parts.map((p) => emptyRow(p.part)) : [emptyRow()];
+  b.parts?.length
+    ? b.parts.filter((p) => p.part !== VIP_PART).map((p) => emptyRow(p.part))
+    : [emptyRow()];
 const emptyBlock = (): BlockForm => ({
   rows: [emptyRow()],
   arrangement: "",
   arrangement_detail: "",
+  vip_detail: "",
   outlier_reason: "",
   outlier_detail: "",
 });
@@ -94,6 +105,7 @@ export function initialState(blocks: Block[], from?: Answer | FormState | null):
         : startRows(b),
       arrangement: prev?.arrangement ?? "",
       arrangement_detail: prev?.arrangement_detail ?? "",
+      vip_detail: prev?.vip_detail ?? "",
       outlier_reason: prev?.outlier_reason ?? "",
       outlier_detail: prev?.outlier_detail ?? "",
     };
@@ -194,6 +206,7 @@ export function toAnswer(f: FormState): { answer: Answer; errors: Record<string,
       entries,
       ...(b.arrangement ? { arrangement: b.arrangement as never } : {}),
       ...(b.arrangement_detail.trim() ? { arrangement_detail: b.arrangement_detail } : {}),
+      ...(b.vip_detail?.trim() ? { vip_detail: b.vip_detail } : {}),
       ...(b.outlier_reason ? { outlier_reason: b.outlier_reason as never } : {}),
       ...(b.outlier_detail.trim() ? { outlier_detail: b.outlier_detail } : {}),
     };

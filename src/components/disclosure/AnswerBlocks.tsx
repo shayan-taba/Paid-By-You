@@ -14,6 +14,7 @@ import {
   refundDollars,
   remainders,
   TRAVEL_PARTS,
+  VIP_PART,
   type Answer,
   type Entry,
   type Remainder,
@@ -105,6 +106,27 @@ export function AnswerBlocks({
                             Negative: {NEGATIVE_NOTE}, as published.
                           </p>
                           <RefundWords answer={answer} group={b.group} part={p.part} />
+                        </>
+                      ) : p.part === VIP_PART ? (
+                        // One description covers the whole VIP amount, like Wellington.
+                        <>
+                          <BarWithCaption
+                            parts={a?.vip_detail ? [p.officialCents] : []}
+                            official={p.officialCents}
+                            r={r.parts![p.part]!}
+                          />
+                          <dl className="m-0">
+                            <Row label="What it was for">
+                              {a?.vip_detail ? (
+                                <span className="inline-flex items-start gap-2">
+                                  <Swatch index={0} />
+                                  <span>{a.vip_detail}</span>
+                                </span>
+                              ) : (
+                                <NotGiven />
+                              )}
+                            </Row>
+                          </dl>
                         </>
                       ) : (
                         <Explained

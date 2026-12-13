@@ -188,3 +188,47 @@ describe("refund lines", () => {
     expect(r.error?.issues[0]?.path).toEqual(["purpose"]);
   });
 });
+
+describe("VIP transport (ADR-017, 12 December 2026)", () => {
+  const official = [
+    {
+      group: "travel",
+      officialCents: 240000,
+      parts: [
+        { part: "domestic" as const, officialCents: 30000 },
+        { part: "international" as const, officialCents: 200000 },
+        { part: "vip" as const, officialCents: 10000 },
+      ],
+    },
+  ];
+
+  it("is described by its one description, and domestic lines don't cover it", () => {
+    const lines = {
+      entries: [
+        { amount_cents: 40000, purpose: "party" as const, part: "domestic" as const },
+        { amount_cents: 200000, purpose: "party" as const, part: "international" as const },
+      ],
+    };
+    const without = remainders(official, { blocks: { travel: lines } }).travel!;
+    expect(without.parts!.vip).toEqual({ described: 0, notDescribed: 10000, over: 0 });
+    expect(without.notDescribed).toBe(10000);
+    const withWords = remainders(official, {
+      blocks: { travel: { ...lines, vip_detail: "Car to events" } },
+    }).travel!;
+    expect(withWords.parts!.vip).toEqual({ described: 10000, notDescribed: 0, over: 0 });
+    expect(withWords.notDescribed).toBe(0);
+  });
+
+  it("has no lines, and its description is up to 300 characters", () => {
+    expect(entrySchema.safeParse({ amount_cents: 1, purpose: "party", part: "vip" }).success).toBe(
+      false,
+    );
+    const long = answerSchema.safeParse({
+      blocks: { travel: { entries: [], vip_detail: "x".repeat(301) } },
+    });
+    expect(long.success).toBe(false);
+    expect(tidyAnswer({ blocks: { travel: { entries: [], vip_detail: " Car " } } })).toEqual({
+      blocks: { travel: { entries: [], vip_detail: "Car" } },
+    });
+  });
+});

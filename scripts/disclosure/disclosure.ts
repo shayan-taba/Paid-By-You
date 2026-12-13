@@ -20,6 +20,8 @@
  *   pnpm disclosure status <round>                          every MP's status and remainder
  *   pnpm disclosure reply-template <round> <slug>           JSON to fill in from an emailed reply
  *   pnpm disclosure enter <file> --sender-check passed      or --sender-check confirmed
+ *                                       publishes it, then emails the office what was entered
+ *                                       (numbered choices from the email, like "2", are accepted)
  *   pnpm disclosure withdraw <round> <slug> --reason "..."
  *   pnpm disclosure delegate add <slug> <address>
  *   pnpm disclosure delegate remove <slug> <address>
@@ -43,13 +45,23 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { ExpenseGroup, ExpenseSource } from "../../src/lib/data/expense-columns";
 import { formatDollars, formatPeriod } from "../../src/lib/format";
-import { FIRST_ROUND } from "../../src/lib/data/public-model";
+import { FIRST_ROUND, quarterKey } from "../../src/lib/data/public-model";
 import { RESPONSE_DAYS } from "../../src/lib/data/response-window";
 import { createScriptClient, runScript } from "../lib/db";
 import { dailyCap, providerName, sendMail, startOfNzDay } from "../../src/lib/mailer";
 import { decodeCsv, planEmails, readContacts, type Identity, type Mp } from "./email-import";
-import { invitationEmail, reminderEmail, type Block, type Sender } from "./emails";
+import {
+  answerConfirmationEmail,
+  invitationEmail,
+  reminderEmail,
+  type Block,
+  type EnteredAnswer,
+  type Sender,
+} from "./emails";
+import { fromNumbers } from "./reply-numbers";
+import { recipientFor, testAddress } from "./recipients";
 import type { Adjustment } from "../../src/lib/validation/questions";
+import { PART_KEYS, VIP_PART } from "../../src/lib/validation/answer";
 
 const { values: opts, positionals } = parseArgs({
   allowPositionals: true,
@@ -232,6 +244,15 @@ async function prepare() {
   let id = existing?.id as string | undefined;
   // A round made earlier for this quarter may point at an older version of the release.
   // Until it's sent, move it to the version being used now.
+  if (id && existing?.invited_at && existing.release_id === release.id) {
+    throw new Error(
+      `Round ${id.slice(0, 8)} for this quarter is already sent, so its questions can't change. ` +
+        (isTestRound(release)
+          ? `To send it again, run: pnpm disclosure reset-test ${id.slice(0, 8)}, then invite it. ` +
+            "Its invitations are already made, so prepare isn't needed."
+          : "Send to anyone not yet sent with: pnpm disclosure invite " + id.slice(0, 8)),
+    );
+  }
   if (id && existing?.release_id !== release.id) {
     if (existing?.invited_at) {
       throw new Error(
@@ -483,7 +504,7 @@ async function invitationsFor(roundId: string): Promise<Invite[]> {
       outlier: boolean;
       outlier_rule: string | null;
       disclosure_block_parts: {
-        part: "domestic" | "international";
+        part: "domestic" | "international" | "vip";
         official_cents: number;
         vip_cents: number;
       }[];
@@ -513,7 +534,7 @@ async function invitationsFor(roundId: string): Promise<Invite[]> {
           ...(b.disclosure_block_parts?.length
             ? {
                 parts: [...b.disclosure_block_parts]
-                  .sort((x, y) => x.part.localeCompare(y.part))
+                  .sort((x, y) => PART_KEYS.indexOf(x.part) - PART_KEYS.indexOf(y.part))
                   .map((p) => ({
                     part: p.part,
                     officialCents: Number(p.official_cents),
@@ -738,9 +759,15 @@ async function invite() {
   const r = await round(positionals[1]);
   const invites = onlyOne(await invitationsFor(r.id));
   const pending = invites.filter((i) => !i.sentAt);
-  // Local tests send to Mailpit, so MPs without an address get a made-up one for the test.
-  if (providerName() === "mailpit") {
-    for (const i of pending) if (!i.email) i.email = `${i.slug}@mailpit.test`;
+  // Test rounds use a made-up <slug>@mailpit.test for every MP, never the real address.
+  // Local tests of a real quarter make one up only for MPs without an address.
+  for (const i of pending) {
+    i.email = recipientFor({
+      slug: i.slug,
+      officialEmail: i.email,
+      testRound: isTestRound(r),
+      mailpit: providerName() === "mailpit",
+    });
   }
   const noEmail = pending.filter((i) => !i.email);
   const ready = pending.filter((i) => i.email);
@@ -970,7 +997,9 @@ async function remind() {
     );
     let result;
     try {
-      result = await sendMail({ from: s.from, to: i.sentTo!, replyTo: s.contact, ...msg });
+      // A test round sent before the made-up addresses may have a real one saved: never use it.
+      const to = isTestRound(r) ? testAddress(i.slug) : i.sentTo!;
+      result = await sendMail({ from: s.from, to, replyTo: s.contact, ...msg });
     } catch (err) {
       await db.from("invitations").update({ remind_attempted_at: null }).eq("id", i.id);
       throw err;
@@ -1103,8 +1132,14 @@ async function replyTemplate() {
         ? { arrangement: null, arrangement_detail: "" }
         : {
             entries: b.parts?.length
-              ? b.parts.filter((p) => p.officialCents > 0).map((p) => line(p.part))
+              ? b.parts
+                  .filter((p) => p.officialCents > 0 && p.part !== VIP_PART)
+                  .map((p) => line(p.part))
               : [line()],
+            // VIP transport: one description covers the whole amount (no lines).
+            ...(b.parts?.some((p) => p.part === VIP_PART && p.officialCents > 0)
+              ? { vip_detail: "" }
+              : {}),
           }),
       ...(r.source === "executive" && b.group === "travel"
         ? { share_minister: null, share_staff: null, share_spouse: null }
@@ -1143,7 +1178,7 @@ async function replyTemplate() {
         blocks,
         ...(refunds.length ? { refunds } : {}),
         _help:
-          'kind: answered or declined. purpose: electorate, select_committee, party, parliamentary_other, ministerial (DIA only), other. arrangement (Wellington, and each other-accommodation line): owned, rented, hotel, other; arrangement_detail is needed for other. part (split travel only): domestic or international. Amounts in cents, never negative. For money paid back or corrected within a figure (a refund or adjustment), add an entry with "refund": true and the amount as a positive number; its purpose is optional (delete it, or the trips, nights and regions, if not given). Delete entries that aren\'t used. refunds: optional words about a figure below zero (a refund or adjustment), up to 300 characters; leave the note blank if they said nothing.',
+          'kind: answered or declined. purpose: electorate, select_committee, party, parliamentary_other, ministerial (DIA only), other. arrangement (Wellington, and each other-accommodation line): owned, rented, hotel, other; arrangement_detail is needed for other. part (split travel only): domestic or international. vip_detail (travel, only when there is VIP transport): what it was for, up to 300 characters; it covers the whole VIP amount, and VIP transport has no lines. Amounts in cents, never negative. For money paid back or corrected within a figure (a refund or adjustment), add an entry with "refund": true and the amount as a positive number; its purpose is optional (delete it, or the trips, nights and regions, if not given). Delete entries that aren\'t used. refunds: optional words about a figure below zero (a refund or adjustment), up to 300 characters; leave the note blank if they said nothing.',
       },
       null,
       2,
@@ -1170,8 +1205,21 @@ async function enter() {
     blocks?: Record<string, Record<string, unknown> & { entries?: Record<string, unknown>[] }>;
     refunds?: { group: string; part?: string; note?: string }[];
   };
+  // Which round and MP, for the email's numbered choices and the confirmation.
+  const { data: invRow, error: invErr } = await db
+    .from("invitations")
+    .select("id, round_id")
+    .eq("id", reply.invitation)
+    .single();
+  if (invErr) throw new Error(`No invitation ${reply.invitation}`);
+  const r = (await rounds()).find((x) => x.id === invRow.round_id)!;
+  const inv = (await invitationsFor(r.id)).find((x) => x.id === reply.invitation);
+  if (!inv) throw new Error("That invitation isn't open (revoked?)");
+  // Fails before anything is recorded if the mail settings are missing.
+  const s = sender();
+
   const blocks: Record<string, unknown> = {};
-  for (const [group, b] of Object.entries(reply.blocks ?? {})) {
+  for (const [group, b] of Object.entries(fromNumbers(reply.blocks ?? {}, r.source))) {
     const { entries, ...rest } = b;
     delete rest.official;
     const kept = (entries ?? []).filter((e) => Number(e.amount_cents) > 0);
@@ -1197,9 +1245,37 @@ async function enter() {
     checks: check,
   });
   if (error) throw error;
-  console.log(
-    `Entered and published as answer ${data}. The office's confirmation is sent by the site.`,
+  console.log(`Entered and published as answer ${data}.`);
+
+  // Tell the office what was entered, so a slip is caught and they can ask for a correction.
+  const to = isTestRound(r) ? testAddress(inv.slug) : (inv.sentTo ?? inv.email);
+  const msg = answerConfirmationEmail(
+    {
+      mpName: inv.name,
+      periodStart: r.period_start,
+      periodEnd: r.period_end,
+      kind: reply.kind,
+      pageUrl: `${s.siteUrl}/mps/${inv.slug}/${quarterKey(r.period_end)}`,
+      answer: payload as EnteredAnswer,
+      familyAsked: r.source === "parliament",
+    },
+    s,
   );
+  await mkdir(`${OUT}/replies`, { recursive: true });
+  const copy = `${OUT}/replies/${r.id.slice(0, 8)}-${inv.slug}-confirmation.txt`;
+  await writeFile(copy, `To: ${to}\nSubject: ${msg.subject}\n\n${msg.text}\n`);
+  if (!to) {
+    console.log(`No address to confirm to. The confirmation is in ${copy}: send it by hand.`);
+    return;
+  }
+  try {
+    await sendMail({ from: s.from, to, replyTo: s.contact, ...msg });
+    console.log(`Confirmation sent to ${to} (copy in ${copy}).`);
+  } catch (err) {
+    console.log(
+      `The answer is published, but the confirmation didn't send (${String(err)}). It's in ${copy}: send it by hand.`,
+    );
+  }
 }
 
 async function withdraw() {

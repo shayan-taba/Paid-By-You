@@ -34,10 +34,11 @@ export const SOURCE = {
     separate: "Inter-parliamentary travel",
     separateShort: "Inter-parliament",
     notAsked: null,
-    // What MPs can claim from the Parliamentary Service is set by the Speaker's Directions.
+    // Parliament's own overview of members' expenses, which links on to the Speaker's
+    // Directions (the rules on what MPs can claim).
     rules: {
-      href: "https://www.parliament.nz/en/pb/parliamentary-rules/ps-and-oc-administered-secondary-legislation/speaker-s-directions-2023/",
-      label: "What MPs can claim: the Speaker's Directions (parliament.nz)",
+      href: "https://www.parliament.nz/en/mps-and-electorates/mps-expenses/understanding-members-expenses/",
+      label: "How MPs' expenses work (parliament.nz)",
     },
   },
   executive: {

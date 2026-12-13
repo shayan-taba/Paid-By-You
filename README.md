@@ -1,9 +1,10 @@
 # Paid By You
 
-What New Zealand MPs spend, and what they say about it. Parliament publishes each MP's spending only as quarterly totals in a few categories, with no itemised details or explanation. This site shows those official figures as published, with voluntary explanations from MPs' offices beside them.
+What New Zealand MPs spend, and what they say about it. Parliament publishes each MP's spending only as quarterly totals in a few categories, with no itemised details or explanation. This site shows those official figures as published, with explanations that MPs' offices send by email, published exactly as sent beside the figures they explain.
 
-- Why and for whom: [charter](docs/)
-- Decisions and their reasons: [decision log](docs/)
+- Why and for whom: [charter](docs/charter.md)
+- Decisions and their reasons: [decision log](docs/decision-log.md)
+- What's being built next: [v2 build plan](docs/v2-build-plan.md)
 - Run it locally: [docs/setup.md](docs/setup.md)
 
 ## Common commands
@@ -23,7 +24,7 @@ What New Zealand MPs spend, and what they say about it. Parliament publishes eac
 
 ## Stack
 
-Next.js 16.5 · React 19.3 · TypeScript 7 (6 kept for tooling) · MUI v9 + Tailwind v4 · Supabase (Postgres, email-code sign-in, row-level security) · Vitest · Playwright · Vercel and Supabase in Sydney. The reasons are in ADR-011 to ADR-015.
+Next.js 16.5 · React 19.3 · TypeScript 7 (6 kept for tooling) · MUI v9 + Tailwind v4 · Supabase (Postgres, row-level security, admin sign-in) · inbound email webhook for answers (ADR-021) · Vitest · Playwright · Vercel and Supabase in Sydney. The reasons are in ADR-011 to ADR-015.
 
 ## Data
 
@@ -31,7 +32,7 @@ Expense figures come from the Parliamentary Service's quarterly members' expense
 
 ## Security
 
-To report a vulnerability, use **Report a vulnerability** on this repository's Security tab rather than opening a public issue.
+To report a vulnerability, use **Report a vulnerability** on this repository's Security tab rather than opening a public issue. For anything else, email hello@paidbyyou.nz.
 
 ## Licence
 

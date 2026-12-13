@@ -1,5 +1,7 @@
 # Development setup
 
+> **Note.** This guide describes the code as it is now. Parts of it (office sign-in, the office portal, the compare page) are replaced by v2; it will be updated as each phase of the [v2 build plan](v2-build-plan.md) lands.
+
 ## Prerequisites
 
 | Tool | Version | Install |

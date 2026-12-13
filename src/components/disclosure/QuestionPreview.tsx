@@ -1,9 +1,12 @@
 import type { Block } from "@/lib/data/disclosure";
 import {
   infoLine,
-  notAskedLines,
+  nilLine,
+  notAskedGroups,
   questionHeading,
   questionLines,
+  REFUND_ONLY,
+  refundHeading,
   type Adjustment,
 } from "@/lib/validation/questions";
 
@@ -19,7 +22,9 @@ export function QuestionPreview({
   adjustments?: Adjustment[];
   parliament: boolean;
 }) {
-  const notAsked = notAskedLines(blocks, adjustments);
+  const { nil, negative } = notAskedGroups(blocks, adjustments);
+  const nilText = nilLine(nil);
+  const notAsked = nilText ? [nilText] : [];
   return (
     <>
       <ol className="m-0 flex flex-col gap-4 pl-5">
@@ -31,6 +36,13 @@ export function QuestionPreview({
                 {l}
               </p>
             ))}
+          </li>
+        ))}
+        {/* A whole figure below zero is numbered too, so it stands on its own. */}
+        {negative.map((a) => (
+          <li key={a.group}>
+            <p className="m-0 font-semibold">{refundHeading(a)}</p>
+            <p className="m-0 text-[0.9375rem] text-[#4A525C]">{REFUND_ONLY}</p>
           </li>
         ))}
         {parliament && <li>Family travel: how many trips did family members take this quarter?</li>}
