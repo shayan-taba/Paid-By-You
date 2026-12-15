@@ -5,6 +5,8 @@
 begin;
 select plan(47);
 
+do $$ begin perform public.sync_official_senders(); end $$;
+
 insert into public.mps (id, slug, full_name, electorate, official_email) values
   ('b5000000-0000-0000-0000-00000000000a', 'em-a', 'EM A', 'Ōtaki', 'EM.A@Parliament.govt.nz'),
   ('b5000000-0000-0000-0000-00000000000b', 'em-b', 'EM B', null, 'em.b@parliament.govt.nz'),
@@ -53,7 +55,11 @@ $f$;
 -- ---------------------------------------------------------------------------
 -- Allowed senders
 -- ---------------------------------------------------------------------------
-select is(public.sync_official_senders(), '{"added": 2, "removed": 0, "skipped": 1}'::jsonb,
+-- A database with seed data has other MPs' addresses: sync those first, so only these count.
+select is((public.sync_official_senders() - 'skipped') || jsonb_build_object(
+             'em_c', exists (select 1 from public.allowed_senders
+                              where mp_id = 'b5000000-0000-0000-0000-00000000000c')),
+          '{"added": 2, "removed": 0, "em_c": false}'::jsonb,
           'official addresses come from the MP list; only parliament.govt.nz');
 select is(public.sender_kind_for('  Em.A@PARLIAMENT.govt.nz ', 'b5000000-0000-0000-0000-00000000000a'),
           'official'::public.sender_kind, 'addresses match exactly, ignoring case');
