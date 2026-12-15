@@ -26,6 +26,7 @@ const empty = (): Counts => ({
   declined: 0,
   no_response: 0,
   withdrawn: 0,
+  withdrawn_by_site: 0,
   total: 0,
   responded: 0,
 });
@@ -73,6 +74,7 @@ export const STATUS_ORDER: Status[] = [
   "declined",
   "no_response",
   "withdrawn",
+  "withdrawn_by_site",
   "invited",
 ];
 

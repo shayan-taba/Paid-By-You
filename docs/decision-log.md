@@ -257,7 +257,7 @@ Status: Accepted on 13 December 2026.
 | Earlier answers for the same MP and quarter | Permanently | No | For disputes and audit only |
 | Withdrawn answers | Permanently | No | Public sees "Withdrawn (date)" and the optional note |
 | Invitation history (sent, reminded, answered, declined, withdrawn, dates) | Permanently | Yes, as statuses | The record behind the quarter page |
-| Accepted answer emails (raw message) | While the answer they produced exists, plus 12 months | No | Evidence of who sent what |
+| Accepted answer emails (raw message) | While the answer they produced is the current one, plus 12 months from when it was replaced or withdrawn | No | Evidence of who sent what. The message's record (date, outcome, link to the answer) stays without its content |
 | Refused or rejected emails | 90 days | No | For fixing the bot and spotting abuse |
 | Delegated staff addresses (no names) | Until 90 days after the delegation or term ends | No | Answers show "the MP's office" |
 | Admin sign-in and audit logs | 12 months | No | |

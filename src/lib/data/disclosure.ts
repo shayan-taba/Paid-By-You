@@ -43,7 +43,29 @@ export type Round = {
 };
 
 export type Status =
-  "invited" | "answered" | "answered_late" | "declined" | "no_response" | "withdrawn";
+  | "invited"
+  | "answered"
+  | "answered_late"
+  | "declined"
+  | "no_response"
+  | "withdrawn"
+  | "withdrawn_by_site";
+
+/** The site's reason categories for taking an answer down (ADR-010). */
+export const SITE_REASONS = {
+  third_party_privacy: "a third party's private information",
+  safety: "safety",
+  legal: "legal",
+} as const;
+export type SiteReason = keyof typeof SITE_REASONS;
+
+/** How the current position was withdrawn, from the public status (ADR-005, ADR-010). */
+export type Withdrawal = {
+  at: string;
+  note: string | null;
+  bySite: boolean;
+  siteReason: SiteReason | null;
+};
 
 export type AnswerVersion = {
   id: number;
@@ -69,8 +91,12 @@ export type InvitationView = {
   info: Block[];
   /** Asked-about categories below zero this quarter (refunds or adjustments): not asked. */
   adjustments: Adjustment[];
-  /** Newest first. */
+  /**
+   * Newest first. Only the current answer is public (ADR-005), so this holds at most one
+   * version for readers; a withdrawn answer leaves it empty and sets `withdrawal`.
+   */
   versions: AnswerVersion[];
+  withdrawal?: Withdrawal | null;
 };
 
 type Db = SupabaseClient;
@@ -290,6 +316,9 @@ type StatusRow = {
   closes_at: string | null;
   status: Status;
   is_open: boolean;
+  withdrawn_at: string | null;
+  withdrawn_note: string | null;
+  site_reason: SiteReason | null;
 };
 
 async function loadAdjustments(db: Db, invitationIds: string[]) {
@@ -342,11 +371,19 @@ async function buildViews(db: Db, rows: StatusRow[]): Promise<InvitationView[]> 
     info: (blocks.get(r.invitation_id) ?? []).filter((b) => INFO_GROUPS.includes(b.group)),
     adjustments: adjustments.get(r.invitation_id) ?? [],
     versions: versions.get(r.invitation_id) ?? [],
+    withdrawal: r.withdrawn_at
+      ? {
+          at: r.withdrawn_at,
+          note: r.withdrawn_note,
+          bySite: r.status === "withdrawn_by_site",
+          siteReason: r.site_reason,
+        }
+      : null,
   }));
 }
 
 const STATUS_COLUMNS =
-  "invitation_id, round_id, mp_id, source, period_start, period_end, invited_at, deadline_at, closes_at, status, is_open";
+  "invitation_id, round_id, mp_id, source, period_start, period_end, invited_at, deadline_at, closes_at, status, is_open, withdrawn_at, withdrawn_note, site_reason";
 
 /** Every invitation an MP has been sent, with its answers. Public. */
 export async function getMpInvitations(mpId: string): Promise<InvitationView[]> {

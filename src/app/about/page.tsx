@@ -98,7 +98,11 @@ const STATUS_MEANINGS: [DisclosureState, string][] = [
   ],
   ["declined", "The office said it won't answer this quarter."],
   ["no_response", `${RESPONSE_DAYS} days passed with no answer and no decline.`],
-  ["withdrawn", "The office took its answer down. The date and its reason stay visible."],
+  ["withdrawn", "The office took its answer down. The date and its note, if any, stay visible."],
+  [
+    "withdrawn_by_site",
+    "The site took the answer down for a legal risk, someone's safety or a third party's private information. The date and reason stay visible, and the office can send a corrected answer.",
+  ],
   [
     "not_asked",
     "There was nothing to ask about, the MP wasn't sitting, or the figures aren't asked about yet (such as ministers' DIA figures).",
@@ -408,18 +412,23 @@ export default function HowItWorksPage() {
           Privacy and what we keep
         </Typography>
         <Typography className="mb-3">
-          The public record is kept permanently: the official figures, every published version of an
+          The public record is kept permanently: the official figures, each office&apos;s current
           answer, and the history of who was asked and how they responded. Former MPs&apos; pages
           stay, marked as former.
         </Typography>
         <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
           <li>
-            Unsubmitted drafts are never published, and are deleted 90 days after a quarter closes.
+            Earlier and withdrawn answers are kept privately, to settle any dispute, and are never
+            shown. A withdrawal&apos;s date and note stay visible.
           </li>
+          <li>
+            Answer emails are kept privately while the answer they made is the current one, then for
+            12 months after it is replaced or withdrawn.
+          </li>
+          <li>Emails that were refused are deleted after 90 days.</li>
           <li>
             Staff email addresses are deleted 90 days after their access or the MP&apos;s term ends.
           </li>
-          <li>Sign-in records are kept for 12 months, to look into any claim of impersonation.</li>
         </ul>
       </section>
 
