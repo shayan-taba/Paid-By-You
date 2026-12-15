@@ -184,7 +184,8 @@ export function toAnswer(f: FormState): { answer: Answer; errors: Record<string,
       const amountProblem = amountError(r.amount);
       if (amountProblem) errors[`blocks.${group}.entries.${i}.amount_cents`] = amountProblem;
       if (!r.purpose && !r.refund)
-        errors[`blocks.${group}.entries.${i}.purpose`] = "Choose a type of work";
+        errors[`blocks.${group}.entries.${i}.purpose`] =
+          "Every expense row needs a type of work, so readers know what it was for. Choose one from the list";
       type Purpose = Answer["blocks"][string]["entries"][number]["purpose"];
       entries.push({
         amount_cents: cents ?? 0,

@@ -22,6 +22,8 @@ export type Mail = {
   text: string;
   /** Optional HTML version, sent alongside the text (multipart/alternative). */
   html?: string;
+  /** Extra headers, such as the answer bot's Auto-Submitted and In-Reply-To (ADR-020). */
+  headers?: Record<string, string>;
 };
 export type Sent = { id: string | null };
 
@@ -52,6 +54,7 @@ export async function sendMail(mail: Mail, fetchImpl: typeof fetch = fetch): Pro
       subject: mail.subject,
       text: mail.text,
       ...(mail.html ? { html: mail.html } : {}),
+      ...(mail.headers ? { headers: mail.headers } : {}),
     });
     return { id: info.messageId ?? null };
   }
@@ -75,6 +78,7 @@ export async function sendMail(mail: Mail, fetchImpl: typeof fetch = fetch): Pro
       subject: mail.subject,
       text: mail.text,
       ...(mail.html ? { html: mail.html } : {}),
+      ...(mail.headers ? { headers: mail.headers } : {}),
     });
     return { id: info.messageId ?? null };
   }
@@ -91,6 +95,7 @@ export async function sendMail(mail: Mail, fetchImpl: typeof fetch = fetch): Pro
         subject: mail.subject,
         textContent: mail.text,
         ...(mail.html ? { htmlContent: mail.html } : {}),
+        ...(mail.headers ? { headers: mail.headers } : {}),
       }),
     });
     if (!res.ok) throw new Error(`Brevo: ${res.status} ${await res.text()}`);
@@ -110,6 +115,7 @@ export async function sendMail(mail: Mail, fetchImpl: typeof fetch = fetch): Pro
         subject: mail.subject,
         text: mail.text,
         ...(mail.html ? { html: mail.html } : {}),
+        ...(mail.headers ? { headers: mail.headers } : {}),
       }),
     });
     if (!res.ok) throw new Error(`Resend: ${res.status} ${await res.text()}`);
@@ -120,12 +126,12 @@ export async function sendMail(mail: Mail, fetchImpl: typeof fetch = fetch): Pro
 }
 
 /**
- * How many emails the scripts may send in a day (EMAIL_DAILY_CAP). The default, 250, stays
- * under Brevo's free 300 a day and leaves room for sign-in codes and reports, which go
- * through the same account.
+ * How many emails the scripts may send in a day (EMAIL_DAILY_CAP). The default, 150, covers a
+ * full invitation run and keeps half of Brevo's free 300 a day for answer-bot replies, sign-in
+ * codes and reports, which go through the same account.
  */
 export function dailyCap(): number {
-  const cap = Number(process.env.EMAIL_DAILY_CAP ?? 250);
+  const cap = Number(process.env.EMAIL_DAILY_CAP ?? 150);
   if (!Number.isInteger(cap) || cap < 1) throw new Error("EMAIL_DAILY_CAP must be a whole number");
   return cap;
 }

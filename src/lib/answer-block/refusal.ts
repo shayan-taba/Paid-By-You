@@ -46,7 +46,7 @@ export function refusalText(
   ];
   if (lines?.length) {
     parts.push(
-      "Your answer is below with each problem marked. Fix those lines, then send the whole block to this address again. Lines starting with # are ignored.",
+      "Your answer is below with each problem marked. Fix those lines, then send the whole answer form to this address again. Lines starting with # are ignored.",
       "",
       markedBlock(lines, problems),
       "",

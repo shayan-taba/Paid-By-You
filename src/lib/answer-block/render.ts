@@ -108,7 +108,7 @@ const TEXT_LINES = [
 
 /**
  * The short part of the guide for the email: the key rules and the two choice lists, which
- * are needed to fill in the block. The rest is on the guide page.
+ * are needed to fill in the answer form. The rest is on the guide page.
  */
 export function emailGuide(spec: BlockSpec, guideUrl: string): GuidePart[] {
   return [
@@ -116,12 +116,12 @@ export function emailGuide(spec: BlockSpec, guideUrl: string): GuidePart[] {
       heading: "Key rules",
       items: [
         "Every line is optional unless its label says needed. Leave anything you don't use blank.",
-        "Your entries don't have to add up to the published figure. Under or over, your answer is still published, with a note saying so.",
-        "Don't change the lines starting with --- or ===, except to copy an entry.",
+        "Your rows don't have to add up to the published figure. Under or over, your answer is still published, with a note saying so.",
+        "Don't change the lines starting with --- or ===, except to copy a row.",
       ],
     },
     ...choiceParts(spec),
-    { heading: "Full guide", items: [`Everything else about the block is at ${guideUrl}.`] },
+    { heading: "Full guide", items: [`Everything else about the answer form is at ${guideUrl}.`] },
   ];
 }
 
@@ -133,14 +133,14 @@ export function blockGuide(spec: BlockSpec): GuidePart[] {
   const has = (k: Section["kind"]) => secs.some((s) => s.kind === k);
   return [
     {
-      heading: "How the block is laid out",
+      heading: "How the answer form is laid out",
       items: [
-        "The block has a heading for each figure, starting ===. Under it are entries, one for each kind of cost, each starting with a --- line. Each entry has lines: write your answer after the colon.",
+        "The answer form has a heading for each figure, starting ===. Under it are rows, one for each kind of cost, each starting with a --- line. Each row has lines: write your answer after the colon.",
       ],
       example: [
         "=== Domestic travel: $12,340 ===    <- a figure",
         "",
-        "--- Own car ---                     <- an entry",
+        "--- Own car ---                     <- a row",
         "Amount: 180                         <- a line",
         `${blockLabels(set).purpose}: 2`,
       ],
@@ -149,10 +149,10 @@ export function blockGuide(spec: BlockSpec): GuidePart[] {
       heading: "Filling in",
       items: [
         "Every line is optional unless its label says needed. Leave anything you don't use blank.",
-        `In an entry you use, ${LABELS.amount} and ${LABELS.purpose} are needed.`,
+        `In a row you use, ${LABELS.amount} and ${LABELS.purpose} are needed.`,
         "For a choice, type its number from the lists below.",
-        "If an entry covers more than one type of work, copy it from its --- line down to its last line, paste it underneath, and split the amount between the copies.",
-        `Use up to ${LIMITS.lines} entries a figure.`,
+        "If a row covers more than one type of work, copy it from its --- line down to its last line, paste it underneath, and split the amount between the copies.",
+        `Use up to ${LIMITS.lines} rows a figure.`,
       ],
     },
     {
@@ -160,22 +160,22 @@ export function blockGuide(spec: BlockSpec): GuidePart[] {
       items: [
         "Write amounts in dollars, like 1240.50.",
         `For money paid back or a correction, put a minus sign in front, like -200. ${LABELS.purpose} is optional on it; say in your own words what it was.`,
-        "Your entries don't have to add up to the published figure. Under or over, your answer is still published, with a note saying so.",
+        "Your rows don't have to add up to the published figure. Under or over, your answer is still published, with a note saying so.",
       ],
     },
     {
       heading: "Your own words",
       items: [
         `Each text line takes up to ${LIMITS.words} characters, about 80 words: ${TEXT_LINES.map((l) => `"${l}"`).join(", ")}. "${LABELS.where}" takes up to ${LIMITS.where}.`,
-        `Your words can run over several lines. Keep "${LABELS.words}" as the last line of its entry, and don't write another line's label (such as "${LABELS.nights}:") after it.`,
-        "Don't start a line of your words with --- or ===. Those mark where entries and figures begin, so your words would stop there.",
+        `Your words can run over several lines. Keep "${LABELS.words}" as the last line of its row, and don't write another line's label (such as "${LABELS.nights}:") after it.`,
+        "Don't start a line of your words with --- or ===. Those mark where rows and figures begin, so your words would stop there.",
       ],
     },
     ...choiceParts(spec),
     ...(lines.length
       ? [
           {
-            heading: "What each entry covers",
+            heading: "What each row covers",
             table: lines.flatMap((s) =>
               s.rows.map((r) => ({ group: s.title, term: r.title, text: r.hint ?? "" })),
             ),
@@ -215,8 +215,8 @@ export function blockGuide(spec: BlockSpec): GuidePart[] {
     {
       heading: "What's published",
       items: [
-        "Everything between START OF ANSWER and END OF ANSWER, exactly as you send it. Readers see the answer on the MP's page, and the whole block in the raw view.",
-        "Your confirmation email has a withdraw link and a withdraw block. Either takes the answer down at once. If you write to us instead, we take it down within 2 working days.",
+        "Everything between START OF ANSWER FORM and END OF ANSWER FORM, exactly as you send it. Readers see the answer on the MP's page, and the whole answer form in the raw view.",
+        "Your confirmation email has a withdraw link and a withdraw form. Either takes the answer down at once. If you write to us instead, we take it down within 2 working days.",
         "We only remove an answer without your consent for the reasons in our withdrawal policy, such as a court order or someone's private information.",
       ],
     },

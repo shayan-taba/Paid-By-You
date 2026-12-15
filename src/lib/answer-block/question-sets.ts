@@ -74,7 +74,7 @@ const TRIP = row("trip", {
   prefill: 2,
   wordsRequired: true,
   aliases: ["trip"],
-  hint: "One entry for each trip abroad. Two are ready; copy one for a third.",
+  hint: "One row for each trip abroad. Two are ready; copy one for a third.",
 });
 
 const SET_2: QuestionSet = {

@@ -2,12 +2,12 @@
  * Who an invitation or reminder is addressed to. Test rounds (quarters before FIRST_ROUND,
  * sent only to Mailpit locally) never use an MP's real address: every MP gets a made-up
  * <slug>@mailpit.test one, so a real office address never appears in a test email, its
- * sign-in or the saved sent_to.
+ * sign-in or the saved sent_to. The answer bot accepts answers for test rounds only from the
+ * same addresses (src/lib/bot/mode.ts).
  */
+import { TEST_DOMAIN, testAddress } from "../../src/lib/bot/mode";
 
-export const TEST_DOMAIN = "mailpit.test";
-
-export const testAddress = (slug: string) => `${slug}@${TEST_DOMAIN}`;
+export { TEST_DOMAIN, testAddress };
 
 export function recipientFor(i: {
   slug: string;

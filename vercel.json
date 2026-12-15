@@ -8,6 +8,7 @@
   },
   "crons": [
     { "path": "/api/cron/heartbeat", "schedule": "0 20 * * *" },
-    { "path": "/api/cron/release-reminder", "schedule": "0 19 21-28 2,5,8,11 *" }
+    { "path": "/api/cron/release-reminder", "schedule": "0 19 21-28 2,5,8,11 *" },
+    { "path": "/api/cron/answer-bot", "schedule": "30 19 * * *" }
   ]
 }

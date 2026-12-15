@@ -22,13 +22,24 @@
  *   pnpm disclosure block <round> <slug>                    the MP's answer block (ADR-020), blank
  *   pnpm disclosure parse <round> <slug> <file>             reads a block from a .txt or .eml file and
  *                                       prints the answer it would publish, or the refusal it would
- *                                       send. Changes nothing (v2 Phase 1: no bot yet)
+ *                                       send. Changes nothing (to run the bot itself, use receive)
  *   pnpm disclosure enter <file> --sender-check passed      or --sender-check confirmed
  *                                       publishes it, then emails the office what was entered
  *                                       (numbered choices from the email, like "2", are accepted)
  *   pnpm disclosure withdraw <round> <slug> --reason third_party_privacy|safety|legal [--note "..."]
  *                                       the site takes the current answer down (ADR-010); the
  *                                       reason category and note are shown publicly
+ *   pnpm disclosure answer-file <round> <slug>              local tests: writes the MP's blank block to
+ *                                       data/disclosure/test-answers/ to fill in
+ *   pnpm disclosure receive <file.txt or file.eml>          runs the answer bot on one email, in test
+ *                                       mode: only <slug>@mailpit.test may answer, and replies go
+ *                                       only to @mailpit.test (to Mailpit; printed with other providers).
+ *                                       A .txt file is a filled block, sent as from the MP's testing address
+ *   ... receive <file.txt> --from <address> [--dmarc pass|fail]   from any address, with the sender
+ *                                       checked as live; the reply goes to Mailpit, never the address
+ *   pnpm disclosure messages [--since 2d]                   recent emails to the bot and their outcomes
+ *   pnpm disclosure draft-block <round> <slug> <answer.json>  a filled block from admin's notes, for an
+ *                                       office that answered in plain words to check and send
  *   pnpm disclosure sync-senders                            allowed senders from the MPs' official
  *                                       addresses (run after import-emails)
  *   pnpm disclosure delegate add <slug> <address>           admin adds a staff address; offices
@@ -77,9 +88,13 @@ import {
   renderActionBlock,
   renderBlock,
 } from "../../src/lib/answer-block/render";
-import { parseBlock } from "../../src/lib/answer-block/parse";
+import { findBlock, parseBlock, readHeader } from "../../src/lib/answer-block/parse";
 import { refusalText } from "../../src/lib/answer-block/refusal";
 import { emailText } from "../../src/lib/answer-block/email";
+import { handleInbound } from "../../src/lib/bot/handle";
+import { botDeps } from "../../src/lib/bot/deps";
+import { botMode } from "../../src/lib/bot/mode";
+import { answerSchema } from "../../src/lib/validation/answer";
 
 const { values: opts, positionals } = parseArgs({
   allowPositionals: true,
@@ -91,11 +106,14 @@ const { values: opts, positionals } = parseArgs({
     "sender-check": { type: "string" },
     reason: { type: "string" },
     note: { type: "string" },
+    since: { type: "string" },
     "was-sent": { type: "boolean", default: false },
     "test-round": { type: "boolean", default: false },
     only: { type: "string" },
     "skip-missing": { type: "boolean", default: false },
     commit: { type: "boolean", default: false },
+    from: { type: "string" },
+    dmarc: { type: "string" },
   },
 });
 
@@ -1397,6 +1415,165 @@ async function withdraw() {
   );
 }
 
+/**
+ * Writes the MP's blank answer block to a text file to fill in for a local test of the bot.
+ * Then: pnpm disclosure receive <that file>.
+ */
+async function answerFile() {
+  const r = await round(positionals[1]);
+  if (!isLocalDb()) throw new Error("answer-file is for local tests only");
+  const spec = await blockSpec();
+  const dir = `${OUT}/test-answers`;
+  await mkdir(dir, { recursive: true });
+  const file = `${dir}/${spec.slug}-${quarterKey(r.period_end)}.txt`;
+  const exists = await stat(file).then(
+    () => true,
+    () => false,
+  );
+  if (exists && !opts.commit) {
+    console.log(`${file} already exists (add --commit to start it again blank).`);
+  } else {
+    await writeFile(file, `${renderBlock(spec)}\n`);
+    console.log(`Wrote ${file}`);
+  }
+  console.log(`Fill it in, save it, then run:\n  pnpm disclosure receive ${file}`);
+}
+
+/** The receiving server name `receive --from` writes into its made-up mail check. */
+const LOCAL_AUTHSERV = "receive.local.test";
+
+/**
+ * A filled block in a text file, as the email the MP's testing address would send, or, with
+ * --from, any address (with a made-up mail check, so the bot reads it as passed or failed).
+ */
+function testEmail(text: string, from?: { address: string; dmarc: "pass" | "fail" }): string {
+  const found = findBlock(text);
+  const slug = found.ok ? readHeader(found.lines).slug : undefined;
+  if (!slug && !from) {
+    throw new Error(
+      "The file needs the block's \"MP: Name (slug)\" line, so the test knows who it's from.",
+    );
+  }
+  const domain = from?.address.split("@")[1] ?? "";
+  return [
+    from ? `From: <${from.address}>` : `From: ${slug} test <${testAddress(slug!)}>`,
+    ...(from
+      ? [`Authentication-Results: ${LOCAL_AUTHSERV}; dmarc=${from.dmarc} header.from=${domain}`]
+      : []),
+    "To: answers@paidbyyou.nz",
+    "Subject: Re: your expenses (local test)",
+    `Message-ID: <test-${Date.now()}-${randomBytes(4).toString("hex")}@mailpit.test>`,
+    `Date: ${new Date().toUTCString()}`,
+    "Content-Type: text/plain; charset=utf-8",
+    "",
+    text.replace(/\r?\n/g, "\r\n"),
+  ].join("\r\n");
+}
+
+/**
+ * The answer bot on one email, against the local database only. Normally in test mode
+ * (src/lib/bot/mode.ts). With --from <address>, the email comes from that address and the bot
+ * checks the sender as it would live, to show the refusals other senders get; its reply goes
+ * to Mailpit (addressed to <address, with @ as _at_>@mailpit.test) and never to the address.
+ */
+async function receive() {
+  const file = positionals[1];
+  if (!file) throw new Error("receive needs a .txt file with a filled block, or a .eml email");
+  if (botMode() === "live" || !isLocalDb()) {
+    throw new Error("receive runs only in test mode, against the local database");
+  }
+  const contents = await readFile(file, "utf8");
+  let from: { address: string; dmarc: "pass" | "fail" } | undefined;
+  if (opts.from) {
+    if (file.endsWith(".eml"))
+      throw new Error("--from is for .txt files; an .eml has its own From");
+    const address = opts.from.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address))
+      throw new Error(`"${opts.from}" isn't an address`);
+    const dmarc = opts.dmarc ?? "pass";
+    if (dmarc !== "pass" && dmarc !== "fail") throw new Error("--dmarc is pass or fail");
+    from = { address, dmarc };
+  } else if (opts.dmarc) {
+    throw new Error("--dmarc goes with --from");
+  }
+  // A .txt file is just the block: it's sent as if from the MP's testing address (or --from).
+  const raw = file.endsWith(".eml") ? contents : testEmail(contents, from);
+  const deps = botDeps(
+    db,
+    {
+      ...process.env,
+      ANSWER_BOT_FROM: process.env.ANSWER_BOT_FROM || "Paid By You <answers@paidbyyou.nz>",
+      INBOUND_AUTHSERV_ID: from ? LOCAL_AUTHSERV : process.env.INBOUND_AUTHSERV_ID,
+    },
+    from ? "live" : "test",
+  );
+  const deliver = deps.send;
+  deps.send = async (m) => {
+    // With --from, the reply never goes to the address itself.
+    const to = from ? `${m.to.replace("@", "_at_")}@mailpit.test` : m.to;
+    if (providerName() !== "mailpit") {
+      console.log(
+        `--- reply (not sent: EMAIL_PROVIDER isn't mailpit) ---\nTo: ${m.to}\nSubject: ${m.subject}\n\n${m.text}\n---`,
+      );
+      return { id: null };
+    }
+    if (from) console.log(`Reply to ${m.to} delivered to Mailpit as ${to}.`);
+    return deliver({ ...m, to });
+  };
+  const result = await handleInbound(raw, deps);
+  console.log(
+    `Message ${result.message}: ${result.outcome}${result.duplicate ? " (already handled)" : ""}` +
+      (result.repliedTo ? `, replied to ${result.repliedTo}` : ", no reply sent"),
+  );
+  for (const p of result.problems ?? [])
+    console.log(`  ${p.line ? `line ${p.line}: ` : ""}${p.message}`);
+}
+
+async function messages() {
+  const m = /^(\d+)([hd])$/.exec(opts.since ?? "2d");
+  if (!m) throw new Error("--since takes hours or days, like 12h or 7d");
+  const ms = Number(m[1]) * (m[2] === "h" ? 3_600_000 : 86_400_000);
+  const { data, error } = await db
+    .from("inbound_messages")
+    .select(
+      "id, received_at, from_address, subject, action, outcome, problems, replied_at, purged_at, auth",
+    )
+    .gte("received_at", new Date(Date.now() - ms).toISOString())
+    .order("id");
+  if (error) throw error;
+  if (!data.length) return console.log("No messages.");
+  for (const r of data) {
+    console.log(
+      `#${r.id}  ${String(r.received_at).slice(0, 16).replace("T", " ")}  ${String(r.outcome).padEnd(14)}  ${r.action ?? "-"}  ${r.from_address ?? "(purged)"}  ${r.replied_at ? "replied" : "no reply"}`,
+    );
+    // The receiving server's mail check, as the bot read it (ADR-021). "none read" means no
+    // trusted Authentication-Results header: check INBOUND_AUTHSERV_ID.
+    const auth = (r.auth ?? {}) as Record<string, string>;
+    const checks = Object.entries(auth).map(([k, v]) => `${k}=${v}`);
+    console.log(`      mail check: ${checks.length ? checks.join(" ") : "none read"}`);
+    for (const p of (r.problems ?? []) as { line?: number; message: string }[]) {
+      console.log(`      ${p.line ? `line ${p.line}: ` : ""}${p.message}`);
+    }
+  }
+}
+
+/** Admin's notes as an answer object (JSON) to a filled block, read back to check it. */
+async function draftBlock() {
+  const file = positionals[3];
+  if (!file) throw new Error("draft-block needs <round> <slug> <answer.json>");
+  const spec = await blockSpec();
+  const answer = answerSchema.parse(JSON.parse(await readFile(file, "utf8")));
+  const block = renderBlock(spec, answer);
+  const back = parseBlock(block, spec);
+  if (!back.ok) {
+    console.log(block);
+    throw new Error(
+      `The block doesn't read back: ${back.problems.map((p) => p.message).join("; ")}`,
+    );
+  }
+  console.log(block);
+}
+
 async function syncSenders() {
   const { data, error } = await db.rpc("sync_official_senders");
   if (error) throw error;
@@ -1449,6 +1626,10 @@ async function main() {
     enter,
     withdraw,
     "sync-senders": syncSenders,
+    "answer-file": answerFile,
+    receive,
+    messages,
+    "draft-block": draftBlock,
     delegate,
     release,
     "reset-test": resetTest,

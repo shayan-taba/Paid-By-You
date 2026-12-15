@@ -1,0 +1,8 @@
+# Optional: deploy with `npx wrangler deploy` from this folder instead of pasting worker.js
+# into the Cloudflare dashboard. Set the secret with `npx wrangler secret put INBOUND_SECRET`.
+name = "paidbyyou-answers"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+BOT_URL = "https://paidbyyou.nz/api/inbound/answers"

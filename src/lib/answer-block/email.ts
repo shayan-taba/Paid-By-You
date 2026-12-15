@@ -5,16 +5,26 @@
  */
 import PostalMime from "postal-mime";
 
-export type EmailText =
-  | { ok: true; text: string; from?: string; subject?: string; messageId?: string }
-  | { ok: false; message: string };
+type Meta = {
+  from?: string;
+  subject?: string;
+  messageId?: string;
+  /** For threading replies. */
+  references?: string;
+  /** Every header, in order, for the bot's loop and sender checks. */
+  headers: { key: string; value: string }[];
+};
+
+export type EmailText = ({ ok: true; text: string } | { ok: false; message: string }) & Meta;
 
 export async function emailText(raw: string | Uint8Array | ArrayBuffer): Promise<EmailText> {
   const mail = await PostalMime.parse(raw);
-  const meta = {
+  const meta: Meta = {
     ...(mail.from?.address ? { from: mail.from.address.toLowerCase() } : {}),
     ...(mail.subject ? { subject: mail.subject } : {}),
     ...(mail.messageId ? { messageId: mail.messageId } : {}),
+    ...(mail.references ? { references: mail.references } : {}),
+    headers: mail.headers.map((h) => ({ key: h.key, value: h.value })),
   };
   if (mail.text?.trim()) return { ok: true, text: mail.text, ...meta };
   if (mail.html?.trim()) {
@@ -24,11 +34,12 @@ export async function emailText(raw: string | Uint8Array | ArrayBuffer): Promise
         ok: false,
         message:
           "The answer arrived inside a table, which can't be read line by line. Paste the block as plain text and send it again.",
+        ...meta,
       };
     }
     return { ok: true, text: htmlToText(html), ...meta };
   }
-  return { ok: false, message: "The email has no text in it." };
+  return { ok: false, message: "The email has no text in it.", ...meta };
 }
 
 /** Only the part of the HTML from the first START marker, so a signature table further down

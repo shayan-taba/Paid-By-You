@@ -99,6 +99,12 @@ jobs:
           key: next-e2e-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts') }}
           restore-keys: next-e2e-${{ hashFiles('pnpm-lock.yaml') }}-
       - run: pnpm exec playwright test --project=chromium
+      # The answer bot against the same database, in test mode: testing addresses only, and
+      # replies are caught, never sent (src/lib/bot/handle.db.test.ts).
+      - name: Answer bot against the database
+        run: |
+          key=$(supabase status -o json | jq -r '.SERVICE_ROLE_KEY // .SECRET_KEY')
+          BOT_DB_TEST=1 SUPABASE_SECRET_KEY="$key" pnpm exec vitest run src/lib/bot/handle.db.test.ts
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

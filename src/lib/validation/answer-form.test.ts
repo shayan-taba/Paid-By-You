@@ -84,7 +84,9 @@ describe("answer form", () => {
   it("says when a refund note is too long", () => {
     const f = initialState(blocks);
     f.refunds = { accommodation_other: "x".repeat(501) };
-    expect(toAnswer(f).errors["refunds.accommodation_other"]).toBe("Up to 500 characters");
+    expect(toAnswer(f).errors["refunds.accommodation_other"]).toBe(
+      "Up to 500 characters are allowed here, and this has 501. Shorten it",
+    );
   });
 });
 

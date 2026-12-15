@@ -201,7 +201,7 @@ Status: Accepted on 13 December 2026.
 - **Delegation.** The MP sends an email from their own official address to answers@ with action `add-staff` or `remove-staff` and the staff address. Each change is confirmed to the MP's address, and the staffer gets a short welcome email. Staff can answer, decline and withdraw, but can't add staff.
 - **Withdraw-only link.** Each confirmation contains a link that can only withdraw that answer. Opening it shows a page with a "Withdraw this answer" button and an optional note. Nothing happens until the button is pressed, so link scanners can't trigger it. The worst a forwarded link can do is take an answer down, which the office can undo by sending the answer again. The link stops working when that answer is replaced or the quarter closes.
 - **Admin.** Admin signs in to the site with Supabase Auth and MFA. Offices never do.
-- **Limits.** Per sender: 10 emails an hour and 30 a day. Over the limit, emails are logged but not acted on, with one notice per hour. The limits are stated in the footer of every bot reply.
+- **Limits.** Per sender: 20 emails an hour and 60 a day. Over the limit, emails are logged but not acted on, with one notice per hour. The limits are stated in the footer of every bot reply.
 
 **Consequences.** Office sign-in, sessions and per-quarter invitation tokens are removed. Allowed senders are seeded from Parliament's published MP list each term. Before the pilot, one real email from a parliament.govt.nz address must be tested end to end (ADR-021).
 
