@@ -121,8 +121,8 @@ select throws_ok(format($$select public.record_answer(%L, 'answered', 'email',
   'no VIP description without VIP transport');
 select throws_ok(format($$select public.record_answer(%L, 'answered', 'email', %L, null, 'passed')$$,
   (select id from f), jsonb_build_object('blocks', jsonb_build_object('travel',
-    jsonb_build_object('entries', '[]'::jsonb, 'vip_detail', repeat('x', 301)))))::text,
-  '23514', null, 'a VIP description is up to 300 characters');
+    jsonb_build_object('entries', '[]'::jsonb, 'vip_detail', repeat('x', 501)))))::text,
+  '23514', null, 'a VIP description is up to 500 characters');
 do $$ begin perform public.record_answer((select id from f), 'answered', 'email',
   '{"blocks":{"travel":{"entries":[{"amount_cents":30000,"purpose":"electorate","part":"domestic"},
     {"amount_cents":200000,"purpose":"select_committee","part":"international"}],

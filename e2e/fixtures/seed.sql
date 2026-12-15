@@ -66,9 +66,10 @@ join public.mps m on m.slug = 'test-mp-' || n
 join public.expense_columns c on c.source = 'executive' and c.label in ('e2e|dia travel', 'e2e|dia total');
 
 -- The Jan–Mar 2027 round, sent, with Test MP 1's answer.
-insert into public.disclosure_rounds (id, source, period_start, period_end, release_id) values
+-- Question set 1 (the web form's): the end-to-end tests still use the web form's answers.
+insert into public.disclosure_rounds (id, source, period_start, period_end, release_id, question_set) values
   ('e2e20000-0000-0000-0000-000000000001', 'parliament', '2027-01-01', '2027-03-31',
-   'e2e10000-0000-0000-0000-000000000002');
+   'e2e10000-0000-0000-0000-000000000002', 1);
 select public.prepare_round('e2e20000-0000-0000-0000-000000000001');
 update public.disclosure_rounds set invited_at = now() where id = 'e2e20000-0000-0000-0000-000000000001';
 update public.invitations set sent_at = now() where round_id = 'e2e20000-0000-0000-0000-000000000001';
