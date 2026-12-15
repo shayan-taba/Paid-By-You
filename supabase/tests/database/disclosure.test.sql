@@ -60,9 +60,10 @@ insert into public.expense_lines (release_id, mp_id, column_id, amount_cents, re
 select 'c0000000-0000-0000-0000-000000000002', m::uuid, (select id from public.expense_columns where key = 't_air'), 1000, 'X', 'x', 1
 from (values ('b0000000-0000-0000-0000-00000000000a')) v(m);
 
-insert into public.disclosure_rounds (id, source, period_start, period_end, release_id) values
+-- Question set 1: the web form's, which these answers use.
+insert into public.disclosure_rounds (id, source, period_start, period_end, release_id, question_set) values
   ('d0000000-0000-0000-0000-000000000001', 'parliament', '2027-01-01', '2027-03-31',
-   'c0000000-0000-0000-0000-000000000001');
+   'c0000000-0000-0000-0000-000000000001', 1);
 
 -- ---------------------------------------------------------------------------
 -- Questions
@@ -304,9 +305,9 @@ select throws_ok($$select public.record_answer(
   (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000d'),
   'answered', 'email', '{}', null, null)$$, '23514', null, 'an emailed reply needs its sender check recorded');
 
-insert into public.disclosure_rounds (id, source, period_start, period_end, release_id, invited_at) values
+insert into public.disclosure_rounds (id, source, period_start, period_end, release_id, invited_at, question_set) values
   ('d0000000-0000-0000-0000-000000000002', 'parliament', '2027-04-01', '2027-06-30',
-   'c0000000-0000-0000-0000-000000000002', now());
+   'c0000000-0000-0000-0000-000000000002', now(), 1);
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"a0000000-0000-0000-0000-000000000005","role":"authenticated"}';
 select throws_ok($$select public.submit_answer(

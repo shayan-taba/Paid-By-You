@@ -271,7 +271,7 @@ describe("answering rules and the reply option", () => {
     const rules = text.slice(text.indexOf("THE QUESTIONS"), text.indexOf("1. Travel"));
     expect(rules.match(/^- /gm)).toHaveLength(5);
     expect(rules).toContain(
-      "Type of work: (1) electorate or constituency work, (2) select committee, (3) party or caucus, (4) other parliamentary business, (5) other. Give the number or the words.",
+      "Type of work: (1) electorate or constituency work, (2) select committee, (3) caucus, (4) other parliamentary business, (5) other. Give the number or the words.",
     );
     expect(rules).toContain(
       "- Emailed answers are published exactly as written, without edits. If something doesn't follow these rules, I'll ask you to fix it before it's published.",
@@ -317,7 +317,7 @@ describe("VIP transport", () => {
 
   it("asks for one description of the whole VIP amount, with no lines", () => {
     expect(vip.text).toContain(
-      "   VIP transport: $100\n   VIP transport is the chauffeured car service. One answer covers the whole amount.\n      What was the VIP transport for? (optional, up to 300 characters):",
+      "   VIP transport: $100\n   VIP transport is the chauffeured car service. One answer covers the whole amount.\n      What was the VIP transport for? (optional, up to 500 characters):",
     );
     const after = vip.text.slice(vip.text.indexOf("VIP transport: $100"));
     expect(after.slice(0, after.indexOf("For example"))).not.toContain("Expense line");

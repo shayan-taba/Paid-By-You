@@ -21,9 +21,10 @@ select 'c4000000-0000-0000-0000-000000000001', 'b4000000-0000-0000-0000-00000000
        (select id from public.expense_columns where label = l), amt, 'X', 'x', 1
 from (values ('nf|domestic', -200000), ('nf|international', 500000),
              ('nf|wellington', -1980000), ('nf|ip', -50000)) v(l, amt);
-insert into public.disclosure_rounds (id, source, period_start, period_end, release_id) values
+-- Question set 1 (the web form's): these tests are about lines in general.
+insert into public.disclosure_rounds (id, source, period_start, period_end, release_id, question_set) values
   ('d4000000-0000-0000-0000-000000000001', 'parliament', '2034-01-01', '2034-03-31',
-   'c4000000-0000-0000-0000-000000000001');
+   'c4000000-0000-0000-0000-000000000001', 1);
 do $$ begin perform public.prepare_round('d4000000-0000-0000-0000-000000000001'); end $$;
 
 update public.disclosure_rounds set invited_at = now() where id = 'd4000000-0000-0000-0000-000000000001';

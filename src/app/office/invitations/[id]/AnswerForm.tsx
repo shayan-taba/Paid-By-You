@@ -34,6 +34,7 @@ import {
   ENTRY_FIELDS,
   EXAMPLES,
   MAX_ENTRIES,
+  FORM_PURPOSES,
   PURPOSES,
   QUESTION_NAMES,
   barParts,
@@ -724,9 +725,9 @@ function LinesQuestion({
                 className="sm:col-span-4"
               >
                 {r.refund && <MenuItem value="">Not saying</MenuItem>}
-                {Object.entries(PURPOSES).map(([k, v]) => (
+                {FORM_PURPOSES.map((k) => (
                   <MenuItem key={k} value={k}>
-                    {v}
+                    {PURPOSES[k]}
                   </MenuItem>
                 ))}
               </TextField>

@@ -6,25 +6,68 @@ import type { ExpenseGroup } from "@/lib/data/expense-columns";
  * are in cents. The database checks the same rules again; these give the form plain messages.
  */
 
+/**
+ * Every type of work ever asked, as readers see it. A key keeps its meaning for good: a choice
+ * that's dropped stays here so older answers still read correctly, and a changed meaning gets a
+ * new key (question sets, ADR-020). Which ones an office is offered depends on the round's
+ * question set (src/lib/answer-block/question-sets.ts).
+ */
 export const PURPOSES = {
+  travel_home: "Travel between Wellington and home",
   electorate: "Electorate or constituency work",
+  house: "House and select committee business",
+  portfolio: "Portfolio or spokesperson work",
   select_committee: "Select committee",
-  party: "Party or caucus",
+  party: "Party work in Parliament (such as caucus)",
+  functions: "Official functions, events and conferences",
   parliamentary_other: "Other parliamentary business",
+  personal: "Personal (scheduled domestic travel)",
   other: "Other",
 } as const;
 export type Purpose = keyof typeof PURPOSES;
+
+/** The web form's choices: question set 1, which the form was built for. */
+export const FORM_PURPOSES: Purpose[] = [
+  "electorate",
+  "select_committee",
+  "party",
+  "parliamentary_other",
+  "other",
+];
+
+/**
+ * The fixed rows each figure is explained in, by kind of cost (question set 2). They follow the
+ * kinds of cost the Speaker's rules have funded since 2014, not clause wording: scheduled
+ * travel, taxis and rental cars, and private cars (Speaker's Determination 2026 cl 37(1)(a)-(c));
+ * commercial and non-commercial stays (cl 28). An international row is one trip.
+ */
+export const ROW_KINDS = {
+  scheduled: "Flights and other scheduled travel",
+  taxi_rental: "Taxis and rental cars",
+  own_car: "Own car",
+  commercial: "Hotels and motels",
+  private: "Non-commercial (such as staying in a private home)",
+  trip: "International trip",
+} as const;
+export type RowKind = keyof typeof ROW_KINDS;
+export const ROW_KIND_KEYS = Object.keys(ROW_KINDS) as [RowKind, ...RowKind[]];
+
+/** Rows for travel in New Zealand: the only ones where travel home or Personal can apply. */
+export const DOMESTIC_ROWS: RowKind[] = ["scheduled", "taxi_rental", "own_car"];
 
 /** Where the MP stayed, as shown to readers. */
 export const ARRANGEMENTS = {
   owned: "Own home",
   rented: "Rented",
-  hotel: "Hotel",
+  hotel: "Hotels or serviced apartments",
+  private: "Non-commercial, such as a private home",
   other: "Other",
 } as const;
+export type Arrangement = keyof typeof ARRANGEMENTS;
+const ARRANGEMENT_KEYS = Object.keys(ARRANGEMENTS) as [Arrangement, ...Arrangement[]];
 
 /** The same choices as the form and email ask them, so it's clear what's being asked. */
-export const ARRANGEMENT_CHOICES: Record<keyof typeof ARRANGEMENTS, string> = {
+export const ARRANGEMENT_CHOICES: Partial<Record<Arrangement, string>> = {
   owned: "A home the MP owns",
   rented: "A place the MP rents",
   hotel: "Hotels",
@@ -88,7 +131,7 @@ export const VIP_PART = "vip" satisfies TravelPart;
 export const VIP_QUESTION = "What was the VIP transport for?";
 export const VIP_HINT =
   "VIP transport is the chauffeured car service. One answer covers the whole amount.";
-export const VIP_DETAIL_MAX = 300;
+export const VIP_DETAIL_MAX = 500;
 
 /**
  * Wellington accommodation is always for being at Parliament, so it isn't split into lines:
@@ -160,8 +203,12 @@ export const EXAMPLES: Record<string, ExampleField[]> = {
 
 export const MAX_ENTRIES = 8;
 
-/** "In your own words" on each line (ADR-017). The database checks the same limit. */
-export const MAX_DETAIL = 400;
+/**
+ * One limit for every free-text answer (ADR-020, change of 15 December 2026): "in your own
+ * words", the notes and descriptions. The database checks the same limit.
+ */
+export const TEXT_MAX = 500;
+export const MAX_DETAIL = TEXT_MAX;
 
 const count = z.number().int("Whole numbers only").min(0, "Can't be negative").nullable();
 
@@ -179,15 +226,34 @@ export const entrySchema = z
     nights: count.optional(),
     regions: z.string().trim().max(100, "Up to 100 characters").optional(),
     detail: z.string().trim().max(MAX_DETAIL, `Up to ${MAX_DETAIL} characters`).optional(),
+    /** Question set 1 only: the type of stay on an other-accommodation line. */
     arrangement: z.enum(["owned", "rented", "hotel", "other"]).optional(),
+    /** Question set 2: which fixed row this is. Refund rows have none. */
+    row_kind: z.enum(ROW_KIND_KEYS).optional(),
     part: z.enum(LINE_PARTS, "VIP transport is answered in one description, not lines").optional(),
   })
   .refine((e) => e.refund || e.purpose, {
     message: "Choose a type of work",
     path: ["purpose"],
   })
+  // Scheduled domestic travel is the only spending that needn't have a parliamentary purpose
+  // (Speaker's Determination 2026 cl 37(2)).
+  .refine((e) => e.purpose !== "personal" || e.row_kind === "scheduled", {
+    message: "Personal only applies to flights and other scheduled travel",
+    path: ["purpose"],
+  })
+  .refine((e) => e.purpose !== "travel_home" || DOMESTIC_ROWS.includes(e.row_kind!), {
+    message: "Travel between Wellington and home only applies to travel in New Zealand",
+    path: ["purpose"],
+  })
   .refine((e) => e.purpose !== "other" || (e.detail ?? "").length > 0, {
     message: 'Say in your own words what it was for when the type of work is "Other"',
+    path: ["detail"],
+  })
+  // International trips are few and draw attention, so a choice alone says too little
+  // (decided 13 December 2026).
+  .refine((e) => e.refund || e.part !== "international" || (e.detail ?? "").length > 0, {
+    message: "Say in your own words what each international trip was for",
     path: ["detail"],
   });
 
@@ -204,8 +270,8 @@ export const blockSchema = z
           ),
         `Up to ${MAX_ENTRIES} expenses and refunds`,
       ),
-    arrangement: z.enum(["owned", "rented", "hotel", "other"]).optional(),
-    arrangement_detail: z.string().trim().max(300, "Up to 300 characters").optional(),
+    arrangement: z.enum(ARRANGEMENT_KEYS).optional(),
+    arrangement_detail: z.string().trim().max(TEXT_MAX, `Up to ${TEXT_MAX} characters`).optional(),
     /** Travel only, when there's VIP transport: covers the whole VIP amount. */
     vip_detail: z
       .string()
@@ -229,7 +295,7 @@ export const blockSchema = z
   });
 
 /** Characters allowed in a refund note. */
-export const REFUND_NOTE_MAX = 300;
+export const REFUND_NOTE_MAX = 500;
 
 export const answerSchema = z.object({
   blocks: z.record(z.string(), blockSchema).refine((b) => !b[ARRANGEMENT_ONLY]?.entries.length, {
@@ -279,6 +345,7 @@ export function tidyAnswer(a: Answer): Answer {
         if (e.regions) out.regions = e.regions;
         if (e.arrangement) out.arrangement = e.arrangement;
       }
+      if (e.row_kind) out.row_kind = e.row_kind;
       if (e.detail) out.detail = e.detail;
       if (e.part) out.part = e.part;
       return out;

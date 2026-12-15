@@ -42,9 +42,10 @@ from (values
   ('b1000000-0000-0000-0000-00000000000c', 'tp|vip', 0)
 ) v(m, l, amt);
 
-insert into public.disclosure_rounds (id, source, period_start, period_end, release_id) values
+-- Question set 1 (the web form's): these tests are about lines in general.
+insert into public.disclosure_rounds (id, source, period_start, period_end, release_id, question_set) values
   ('d1000000-0000-0000-0000-000000000001', 'parliament', '2031-01-01', '2031-03-31',
-   'c1000000-0000-0000-0000-000000000001');
+   'c1000000-0000-0000-0000-000000000001', 1);
 do $$ begin perform public.prepare_round('d1000000-0000-0000-0000-000000000001'); end $$;
 update public.disclosure_rounds set invited_at = now() where id = 'd1000000-0000-0000-0000-000000000001';
 update public.invitations set sent_at = now() where round_id = 'd1000000-0000-0000-0000-000000000001';

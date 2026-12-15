@@ -106,8 +106,20 @@ Status: Accepted on 13 December 2026.
 
 **Lines.** A line is either an expense or a refund, and expenses and refunds share the 8.
 
-- **Expense line:** amount, type of work (numbered choices: electorate or constituency work, select committee, party or caucus, other parliamentary business, other), where (NZ region, or country or region abroad), number of trips and nights where they fit, type of stay for accommodation (optional), and "in your own words" (up to 400 characters, required when the type of work is "other").
-- **Refund line:** an amount taken off, an optional type of work, and "in your own words". The lines' net total never goes below zero.
+- **Rows by kind of cost:** each figure is explained in fixed rows, one per kind of cost the Speaker's rules fund: flights and other scheduled travel, taxis and rental cars, and own car for domestic travel; hotels and motels, and non-commercial (such as staying in a private home), for other accommodation; one row per international trip. Each row asks the amount, the type of work, where (NZ region, or country abroad), one-way trips or nights where they fit, and "in your own words" (up to 500 characters, the one limit for every free-text answer). A row covering more than one type of work is copied and split. The words are required when the type of work is "other", and on every international trip, because there are few of them and a choice alone says too little.
+- **Types of work:** eight choices (question set 2). The Speaker's Determination 2026 has no list, only the test in the Parliament Act 2025 s 61: a purpose connected with a member's role and functions as a member, or with a party's functions directly connected to its activities in Parliament, and never electioneering. The list is built from the 2014 Directions' list of parliamentary business (cl 5), which spells out what that test covers, plus three practical choices. One choice for each kind of work a reader would tell apart; 2014 items are merged where readers wouldn't.
+
+  | # | Choice | Source |
+  | --- | --- | --- |
+  | 1 | Travel between Wellington and home | Practical: most MPs' largest domestic cost; the Determination is built around the primary place of residence (cl 9). New Zealand travel only |
+  | 2 | Electorate or constituency work | 2014 cl 5(a)(iv): representing electors, receiving representations. "Constituency" covers list MPs |
+  | 3 | House and select committee business | 2014 cl 5(a)(i) to (iii): sittings, committees, research for the House |
+  | 4 | Portfolio or spokesperson work | Part of a member's role and functions (s 61); 2014 cl 5(a)(iv) "explaining the application of policy". Common, and would otherwise all be "other" |
+  | 5 | Party work in Parliament (such as caucus) | 2014 cl 5(a)(v) and (vi); s 61's party limb. Not "party" alone: running the party or electioneering is never a parliamentary purpose |
+  | 6 | Official functions, events and conferences | 2014 cl 5(a)(vii) |
+  | 7 | Personal | 2026 cl 37(2): scheduled domestic travel needn't have a parliamentary purpose. Flights and other scheduled travel only |
+  | 8 | Other | The catch-all, with the office's own words |
+- **Refunds:** a row with a minus sign in front of its amount ("Amount: -200") is money paid back or a correction, on the row for its kind of cost. The type of work is optional on it, and "in your own words" is recommended to say what it was (a refund this quarter, or a correction to an earlier one). There's no separate refund row to add. The rows' net total never goes below zero.
 
 **Figures below zero.** A negative figure (a refund or adjustment for an earlier quarter) isn't asked about. It's shown as "-$X, a refund or adjustment", with an optional note of up to 300 characters.
 

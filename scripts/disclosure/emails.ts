@@ -111,7 +111,7 @@ const PURPOSE_WORDS = {
   ministerial: "ministerial portfolio",
   electorate: "electorate or constituency work",
   select_committee: "select committee",
-  party: "party or caucus",
+  party: "caucus",
   parliamentary_other: "other parliamentary business",
   other: "other",
 } as const;

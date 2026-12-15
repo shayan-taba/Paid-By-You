@@ -13,6 +13,7 @@ import {
   PURPOSES,
   refundDollars,
   remainders,
+  ROW_KINDS,
   TRAVEL_PARTS,
   VIP_PART,
   type Answer,
@@ -25,7 +26,9 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 /** The facts given for a line, each with a short label so readers know what the number is. */
 function facts(e: Entry): { label: string; value: string }[] {
   const out: { label: string; value: string }[] = [];
-  if (e.trips != null) out.push({ label: "Trips", value: String(e.trips) });
+  if (e.row_kind) out.push({ label: "Kind of cost", value: ROW_KINDS[e.row_kind] });
+  if (e.trips != null)
+    out.push({ label: e.row_kind ? "One-way trips" : "Trips", value: String(e.trips) });
   if (e.nights != null) out.push({ label: "Nights", value: String(e.nights) });
   if (e.arrangement) out.push({ label: "Stay", value: ARRANGEMENTS[e.arrangement] });
   if (e.regions) out.push({ label: "Where", value: e.regions });

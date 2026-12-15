@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "action": "explain",
+  "over": [
+    {
+      "title": "Domestic travel",
+      "describedCents": 1980000,
+      "officialCents": 1234000
+    }
+  ]
+}

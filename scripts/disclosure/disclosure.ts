@@ -19,6 +19,10 @@
  *   ... invite --send --skip-missing                        send although some MPs have no address
  *   pnpm disclosure status <round>                          every MP's status and remainder
  *   pnpm disclosure reply-template <round> <slug>           JSON to fill in from an emailed reply
+ *   pnpm disclosure block <round> <slug>                    the MP's answer block (ADR-020), blank
+ *   pnpm disclosure parse <round> <slug> <file>             reads a block from a .txt or .eml file and
+ *                                       prints the answer it would publish, or the refusal it would
+ *                                       send. Changes nothing (v2 Phase 1: no bot yet)
  *   pnpm disclosure enter <file> --sender-check passed      or --sender-check confirmed
  *                                       publishes it, then emails the office what was entered
  *                                       (numbered choices from the email, like "2", are accepted)
@@ -62,6 +66,16 @@ import { fromNumbers } from "./reply-numbers";
 import { recipientFor, testAddress } from "./recipients";
 import type { Adjustment } from "../../src/lib/validation/questions";
 import { PART_KEYS, VIP_PART } from "../../src/lib/validation/answer";
+import type { BlockSpec } from "../../src/lib/answer-block/fields";
+import {
+  emailGuide,
+  guideText,
+  renderActionBlock,
+  renderBlock,
+} from "../../src/lib/answer-block/render";
+import { parseBlock } from "../../src/lib/answer-block/parse";
+import { refusalText } from "../../src/lib/answer-block/refusal";
+import { emailText } from "../../src/lib/answer-block/email";
 
 const { values: opts, positionals } = parseArgs({
   allowPositionals: true,
@@ -125,13 +139,15 @@ type Round = {
   invited_at: string | null;
   deadline_at: string | null;
   reminded_at: string | null;
+  /** The questions the round is asked in (ADR-020): 1 the web form's, 2 the answer email's. */
+  question_set: 1 | 2;
 };
 
 async function rounds(): Promise<Round[]> {
   const { data, error } = await db
     .from("disclosure_rounds")
     .select(
-      "id, source, period_start, period_end, release_id, invited_at, deadline_at, reminded_at",
+      "id, source, period_start, period_end, release_id, invited_at, deadline_at, reminded_at, question_set",
     )
     .order("period_start", { ascending: false })
     .order("source");
@@ -1188,6 +1204,73 @@ async function replyTemplate() {
   console.log(`pnpm disclosure enter ${file} --sender-check passed`);
 }
 
+/** One invited MP's answer block spec, from the round and its invitation. */
+async function blockSpec(): Promise<BlockSpec> {
+  const r = await round(positionals[1]);
+  const slug = positionals[2];
+  if (!slug) throw new Error("Give the MP's slug");
+  const i = (await invitationsFor(r.id)).find((x) => x.slug === slug);
+  if (!i) throw new Error(`${slug} isn't invited in this round`);
+  return {
+    slug: i.slug,
+    mpName: i.name,
+    periodEnd: r.period_end,
+    blocks: i.blocks.map((b) => ({
+      group: b.group,
+      officialCents: b.officialCents,
+      ...(b.parts
+        ? { parts: b.parts.map((p) => ({ part: p.part, officialCents: p.officialCents })) }
+        : {}),
+    })),
+    adjustments: i.adjustments,
+    familyAsked: r.source === "parliament",
+    questionSet: r.question_set,
+  };
+}
+
+async function block() {
+  const spec = await blockSpec();
+  console.log(
+    [
+      guideText(emailGuide(spec, "https://paidbyyou.nz/about/answering")),
+      renderBlock(spec),
+      "TO DECLINE, send this instead:",
+      renderActionBlock(spec, "decline"),
+    ].join("\n\n"),
+  );
+}
+
+async function parse() {
+  const file = positionals[3];
+  if (!file) throw new Error("parse needs <round> <slug> <file>");
+  const spec = await blockSpec();
+  const raw = await readFile(file);
+  let text: string;
+  if (file.endsWith(".eml")) {
+    const e = await emailText(new Uint8Array(raw));
+    if (!e.ok) return console.log(`Would refuse: ${e.message}`);
+    console.log(`From: ${e.from ?? "(none)"}  Subject: ${e.subject ?? "(none)"}\n`);
+    text = e.text;
+  } else text = raw.toString("utf8");
+  const result = parseBlock(text, spec);
+  if (!result.ok) {
+    console.log("Would refuse, and reply:\n");
+    return console.log(refusalText(result.lines, result.problems, contactAddress()));
+  }
+  console.log(`Would ${result.action === "explain" ? "publish" : result.action}:`);
+  if (result.action === "explain") {
+    console.log(JSON.stringify(result.answer, null, 2));
+    for (const o of result.over) {
+      console.log(
+        `Note: ${o.title} rows add up to ${formatDollars(o.describedCents)}, over the published ${formatDollars(o.officialCents)}.`,
+      );
+    }
+  }
+  if (result.action === "withdraw" && result.note) console.log(`Note: ${result.note}`);
+}
+
+const contactAddress = () => process.env.DISCLOSURE_CONTACT || "hello@paidbyyou.nz";
+
 async function enter() {
   const file = positionals[1];
   if (!file) throw new Error("enter needs the reply file");
@@ -1348,6 +1431,8 @@ async function main() {
     remind,
     status,
     "reply-template": replyTemplate,
+    block,
+    parse,
     enter,
     withdraw,
     delegate,
