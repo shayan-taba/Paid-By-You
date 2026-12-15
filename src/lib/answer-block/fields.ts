@@ -39,8 +39,8 @@ export type BlockSpec = {
   questionSet?: QuestionSetId;
 };
 
-export const START_MARKER = "--- START OF ANSWER ---";
-export const END_MARKER = "--- END OF ANSWER ---";
+export const START_MARKER = "--- START OF ANSWER FORM ---";
+export const END_MARKER = "--- END OF ANSWER FORM ---";
 
 export const ACTIONS = ["explain", "decline", "withdraw"] as const;
 export type Action = (typeof ACTIONS)[number];

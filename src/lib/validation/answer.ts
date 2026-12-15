@@ -210,50 +210,76 @@ export const MAX_ENTRIES = 8;
 export const TEXT_MAX = 500;
 export const MAX_DETAIL = TEXT_MAX;
 
-const count = z.number().int("Whole numbers only").min(0, "Can't be negative").nullable();
+/**
+ * Messages say the rule and the fix, as full sentences without the final full stop (the block
+ * reader adds it, after the field's label). They're shared by the answer bot and the helper.
+ */
+const tooLong = (max: number) => ({
+  error: (issue: { input?: unknown }) =>
+    `Up to ${max} characters are allowed here, and this has ${typeof issue.input === "string" ? issue.input.length : "more"}. Shorten it`,
+});
+
+const count = z
+  .number()
+  .int("Give a whole number, such as 3")
+  .min(0, "Give a number of 0 or more")
+  .nullable();
 
 export const entrySchema = z
   .object({
     // Always zero or more. A refund line is entered as a positive amount and counts against
     // the figure (ADR-017, change of 11 December 2026).
-    amount_cents: z.number().int().min(0, "Can't be negative"),
+    amount_cents: z.number().int().min(0, "Give an amount of $0 or more"),
     refund: z.boolean().optional(),
     // Optional on a refund line, required on every other line.
     purpose: z
-      .enum(Object.keys(PURPOSES) as [Purpose, ...Purpose[]], "Choose a type of work")
+      .enum(
+        Object.keys(PURPOSES) as [Purpose, ...Purpose[]],
+        "Choose one of the listed types of work, by its number or its name",
+      )
       .optional(),
     trips: count.optional(),
     nights: count.optional(),
-    regions: z.string().trim().max(100, "Up to 100 characters").optional(),
-    detail: z.string().trim().max(MAX_DETAIL, `Up to ${MAX_DETAIL} characters`).optional(),
+    regions: z.string().trim().max(100, tooLong(100)).optional(),
+    detail: z.string().trim().max(MAX_DETAIL, tooLong(MAX_DETAIL)).optional(),
     /** Question set 1 only: the type of stay on an other-accommodation line. */
     arrangement: z.enum(["owned", "rented", "hotel", "other"]).optional(),
     /** Question set 2: which fixed row this is. Refund rows have none. */
     row_kind: z.enum(ROW_KIND_KEYS).optional(),
-    part: z.enum(LINE_PARTS, "VIP transport is answered in one description, not lines").optional(),
+    part: z
+      .enum(
+        LINE_PARTS,
+        "VIP transport is answered with one description of the whole amount, not with rows",
+      )
+      .optional(),
   })
   .refine((e) => e.refund || e.purpose, {
-    message: "Choose a type of work",
+    message:
+      "Every expense row needs a type of work, so readers know what it was for. Choose one from the list, by its number or its name",
     path: ["purpose"],
   })
   // Scheduled domestic travel is the only spending that needn't have a parliamentary purpose
   // (Speaker's Determination 2026 cl 37(2)).
   .refine((e) => e.purpose !== "personal" || e.row_kind === "scheduled", {
-    message: "Personal only applies to flights and other scheduled travel",
+    message:
+      "Personal can only be chosen for flights and other scheduled travel, the one kind of spending the rules allow without a parliamentary purpose. Choose another type of work, or Other and explain in your own words",
     path: ["purpose"],
   })
   .refine((e) => e.purpose !== "travel_home" || DOMESTIC_ROWS.includes(e.row_kind!), {
-    message: "Travel between Wellington and home only applies to travel in New Zealand",
+    message:
+      "Travel between Wellington and home can only be chosen for travel within New Zealand. Choose another type of work",
     path: ["purpose"],
   })
   .refine((e) => e.purpose !== "other" || (e.detail ?? "").length > 0, {
-    message: 'Say in your own words what it was for when the type of work is "Other"',
+    message:
+      'You chose "Other" as the type of work, so say in your own words what it was for, or readers won\'t know',
     path: ["detail"],
   })
   // International trips are few and draw attention, so a choice alone says too little
   // (decided 13 December 2026).
   .refine((e) => e.refund || e.part !== "international" || (e.detail ?? "").length > 0, {
-    message: "Say in your own words what each international trip was for",
+    message:
+      "Every international trip needs a few words on what it was for, because a type of work alone says too little about travel overseas",
     path: ["detail"],
   });
 
@@ -262,22 +288,21 @@ export const blockSchema = z
     // Up to MAX_ENTRIES lines, or that many for each part of split travel.
     entries: z
       .array(entrySchema)
-      .max(MAX_ENTRIES * LINE_PARTS.length, `Up to ${MAX_ENTRIES} expenses and refunds`)
+      .max(
+        MAX_ENTRIES * LINE_PARTS.length,
+        `Up to ${MAX_ENTRIES} rows are allowed. Combine similar trips into one row`,
+      )
       .refine(
         (es) =>
           ["", ...LINE_PARTS].every(
             (p) => es.filter((e) => (e.part ?? "") === p).length <= MAX_ENTRIES,
           ),
-        `Up to ${MAX_ENTRIES} expenses and refunds`,
+        `Up to ${MAX_ENTRIES} rows, expenses and refunds together, are allowed for each figure. Combine similar trips into one row`,
       ),
     arrangement: z.enum(ARRANGEMENT_KEYS).optional(),
-    arrangement_detail: z.string().trim().max(TEXT_MAX, `Up to ${TEXT_MAX} characters`).optional(),
+    arrangement_detail: z.string().trim().max(TEXT_MAX, tooLong(TEXT_MAX)).optional(),
     /** Travel only, when there's VIP transport: covers the whole VIP amount. */
-    vip_detail: z
-      .string()
-      .trim()
-      .max(VIP_DETAIL_MAX, `Up to ${VIP_DETAIL_MAX} characters`)
-      .optional(),
+    vip_detail: z.string().trim().max(VIP_DETAIL_MAX, tooLong(VIP_DETAIL_MAX)).optional(),
     outlier_reason: z
       .enum([
         "large_or_remote_electorate",
@@ -287,10 +312,11 @@ export const blockSchema = z
         "other",
       ])
       .optional(),
-    outlier_detail: z.string().trim().max(300, "Up to 300 characters").optional(),
+    outlier_detail: z.string().trim().max(300, tooLong(300)).optional(),
   })
   .refine((b) => b.arrangement !== "other" || (b.arrangement_detail ?? "").length > 0, {
-    message: 'Say what the arrangement is when it\'s "Other"',
+    message:
+      'You chose "Other" for where the MP stayed, so add a few words saying what it was, or readers won\'t know',
     path: ["arrangement_detail"],
   });
 
@@ -299,20 +325,25 @@ export const REFUND_NOTE_MAX = 500;
 
 export const answerSchema = z.object({
   blocks: z.record(z.string(), blockSchema).refine((b) => !b[ARRANGEMENT_ONLY]?.entries.length, {
-    message: "Wellington accommodation is answered with the arrangement, not lines",
+    message:
+      "Wellington accommodation is answered by choosing where the MP stayed, not with rows. Remove the rows",
   }),
   family_trips: count.optional(),
-  note: z.string().trim().max(500, "Up to 500 characters").optional(),
+  note: z.string().trim().max(500, tooLong(500)).optional(),
   /** Optional words about a figure below zero (a refund or adjustment). Not lines. */
   refunds: z
     .array(
       z.object({
         group: z.string(),
         part: z.enum(PART_KEYS).optional(),
-        note: z.string().trim().min(1).max(REFUND_NOTE_MAX, `Up to ${REFUND_NOTE_MAX} characters`),
+        note: z
+          .string()
+          .trim()
+          .min(1, "Say in a few words what was paid back or corrected")
+          .max(REFUND_NOTE_MAX, tooLong(REFUND_NOTE_MAX)),
       }),
     )
-    .max(6)
+    .max(6, "Up to 6 refund notes are allowed, one for each figure")
     .optional(),
 });
 

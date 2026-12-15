@@ -112,8 +112,8 @@ const full: Answer = {
 describe("renderBlock", () => {
   it("writes the markers, the header and each figure in order", () => {
     const lines = blank.split("\n");
-    expect(lines[0]).toBe("--- START OF ANSWER ---");
-    expect(lines.at(-1)).toBe("--- END OF ANSWER ---");
+    expect(lines[0]).toBe("--- START OF ANSWER FORM ---");
+    expect(lines.at(-1)).toBe("--- END OF ANSWER FORM ---");
     expect(blank).toContain("MP: Jane Smith (jane-smith)");
     expect(blank).toContain("Quarter: 2027 Q1");
     expect(blank).toContain("Action: explain");
@@ -172,7 +172,7 @@ describe("renderBlock", () => {
     expect(email).toContain("  5 Party work in Parliament (such as caucus)");
     expect(email).toContain("  8 Other (your own words needed)");
     expect(email).toContain(
-      "Everything else about the block is at https://paidbyyou.nz/about/answering.",
+      "Everything else about the answer form is at https://paidbyyou.nz/about/answering.",
     );
     const full = guideText(blockGuide(spec));
     expect(full).toContain("Every line is optional unless its label says needed.");
@@ -403,7 +403,11 @@ describe("strict on meaning", () => {
       ),
       "isn't one of this MP's figures",
     ],
-    ["other with no detail", w("Where the MP stayed: 5"), "Say what the arrangement is"],
+    [
+      "other with no detail",
+      w("Where the MP stayed: 5"),
+      'You chose "Other" for where the MP stayed',
+    ],
     [
       "text over its limit",
       fill([["Note for readers (up to 500 characters):", `Note for readers: ${"x".repeat(501)}`]]),
@@ -514,13 +518,20 @@ describe("strict on meaning", () => {
         refund: true,
         row_kind: "taxi_rental",
       });
-    expect(problems(parseBlock(text("0"), spec))).toContain("can't be $0");
+    expect(problems(parseBlock(text("0"), spec))).toContain("is $0, so the row describes nothing");
+  });
+
+  it("still reads the START OF ANSWER and END OF ANSWER lines sent before the rename", () => {
+    const old = blank
+      .replace("--- START OF ANSWER FORM ---", "--- START OF ANSWER ---")
+      .replace("--- END OF ANSWER FORM ---", "--- END OF ANSWER ---");
+    expect(findBlock(old).ok).toBe(true);
   });
 
   it("says what's wrong when the block is missing, broken or only quoted", () => {
-    expect(problems(parseBlock("Thanks, all good", spec))).toContain("No answer block was found");
-    expect(problems(parseBlock(blank.replace("--- END OF ANSWER ---", ""), spec))).toContain(
-      'END OF ANSWER ---" line is missing',
+    expect(problems(parseBlock("Thanks, all good", spec))).toContain("No answer form was found");
+    expect(problems(parseBlock(blank.replace("--- END OF ANSWER FORM ---", ""), spec))).toContain(
+      'END OF ANSWER FORM ---" line is missing',
     );
     const quoted = blank
       .split("\n")

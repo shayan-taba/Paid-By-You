@@ -179,7 +179,44 @@ The free plan adds a small "Sent with Brevo" line to each email. If that looks o
 
 Locally, sign-in codes never leave the computer: they appear in Mailpit at http://127.0.0.1:54324.
 
-**Daily cap.** `EMAIL_DAILY_CAP` (default 250) is how many emails the scripts send in a New Zealand day, leaving room under 300 for codes and reports. When it's reached, the script stops and says so; run the same command the next day. Nobody is emailed twice: each row is claimed before sending, and a run that stops mid-send lists anything unconfirmed for `pnpm disclosure release`.
+**Daily cap.** `EMAIL_DAILY_CAP` (default 150) is how many emails the scripts send in a New Zealand day. That covers a full invitation run and keeps half of Brevo's free 300 for answer-bot replies, codes and reports. When it's reached, the script stops and says so; run the same command the next day. Nobody is emailed twice: each row is claimed before sending, and a run that stops mid-send lists anything unconfirmed for `pnpm disclosure release`.
+
+## Answer bot
+
+Offices answer by emailing a filled answer block to answers@ (ADR-003, ADR-020, ADR-021). Cloudflare Email Routing receives it and a small Worker posts it to `/api/inbound/answers` (setup: [receiving-email.md](receiving-email.md)); `src/lib/bot/handle.ts` stores it, checks the sender, publishes or refuses, and replies through the same provider as everything else.
+
+**Test mode is the default.** Unless `ANSWER_BOT_MODE=live` is set, the bot:
+
+- accepts an answer for an MP only from that MP's testing address, `<slug>@mailpit.test` (the same addresses test-round invitations go to), and never from an official or staff address;
+- needs no DMARC result, since Mailpit and hand-made test emails have none;
+- replies only to `@mailpit.test` addresses, so an office is never emailed;
+- checks staff changes but doesn't store them (staff addresses must be on parliament.govt.nz).
+
+Live, the reverse: testing addresses are refused and never replied to, and test rounds (quarters before 2027) don't exist to the bot. Set `ANSWER_BOT_MODE=live` only in Vercel's Production environment, and only after Phase 0's provider test.
+
+**Trying it locally.** No email client is needed: Mailpit only catches mail, it can't send a reply.
+
+```bash
+pnpm disclosure                                    # find the round id
+pnpm disclosure answer-file <round> <slug>         # writes the MP's blank block to data/disclosure/test-answers/
+# fill in the file in any editor and save it
+pnpm disclosure receive data/disclosure/test-answers/<slug>-<quarter>.txt
+pnpm disclosure messages --since 1d                # what came in and what happened
+```
+
+`receive` sends the file to the bot as an email from the MP's testing address, `<slug>@mailpit.test`. The bot's reply goes to Mailpit (http://127.0.0.1:54324) with `EMAIL_PROVIDER=mailpit`, or is printed with any other provider. Each run is a new email, so running it again sends a new answer that replaces the last. A saved `.eml` file works too.
+
+`receive` refuses to run in live mode or against anything but the local database. With a provider other than Mailpit it prints the reply instead of sending it.
+
+**Other senders.** `receive <file.txt> --from <address>` sends the file from any address, with a made-up mail check (`--dmarc pass`, the default, or `--dmarc fail`), and checks the sender as the live bot would. Use it to see the "Not accepted" replies: a Gmail address, an unlisted parliament.govt.nz staffer, or another MP's address. The reply goes to Mailpit, addressed to `<address with @ as _at_>@mailpit.test`, never to the address itself. Test rounds don't exist to the live checks, so an allowed address gets "wasn't asked about that quarter"; use plain `receive` for accepted answers.
+
+**Checks.** `src/lib/bot/bot.test.ts` (headers, sender checks, test mode, staff, summary) runs with `pnpm test`. `src/lib/bot/handle.db.test.ts` runs the bot against a real database in test mode; CI runs it after the browser tests, and locally it runs with `BOT_DB_TEST=1` and the local service key in `SUPABASE_SECRET_KEY`. It adds a round for a far-future quarter and unsends it afterwards.
+
+**Settings** (`.env.example`): `INBOUND_SECRET`, `INBOUND_AUTHSERV_ID` (the receiving server's id in its `Authentication-Results` header; only that header is trusted), `ANSWER_BOT_MODE`, `ANSWER_BOT_FROM`, plus `SITE_URL` and `DISCLOSURE_CONTACT`.
+
+**Daily job.** `/api/cron/answer-bot` (Vercel cron, 19:30 UTC) finishes any message whose handling stopped part way, applies ADR-005's purge periods, and emails `REPORT_EMAIL` a summary of refusals, failed sender checks and failed replies, if there were any.
+
+**Limits.** 20 emails an hour and 60 a day per sender; over that, emails are kept but not read, with one notice an hour. Every refusal to an allowed sender gets a reply. Senders who fail the check get one "not accepted" reply a day, and only when their own domain's DMARC check passed, so forged addresses never get mail.
 
 ## Party colours
 

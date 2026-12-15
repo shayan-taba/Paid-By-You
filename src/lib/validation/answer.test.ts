@@ -176,7 +176,9 @@ describe("in your own words limit", () => {
   it("allows up to MAX_DETAIL characters on a line", () => {
     expect(entrySchema.safeParse(withDetail("a".repeat(MAX_DETAIL)).entries[0]).success).toBe(true);
     const over = entrySchema.safeParse(withDetail("a".repeat(MAX_DETAIL + 1)).entries[0]);
-    expect(over.error?.issues[0]?.message).toBe(`Up to ${MAX_DETAIL} characters`);
+    expect(over.error?.issues[0]?.message).toBe(
+      `Up to ${MAX_DETAIL} characters are allowed here, and this has ${MAX_DETAIL + 1}. Shorten it`,
+    );
   });
   it("is 500, the one limit for free text", () => expect(MAX_DETAIL).toBe(500));
 });

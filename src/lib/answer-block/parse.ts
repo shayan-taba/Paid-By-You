@@ -62,8 +62,9 @@ export function cleanText(text: string): string {
 }
 
 const isQuoted = (l: string) => /^\s*>/.test(l);
-const isStart = (l: string) => /^[\s\-–—=*_]*start of answer[\s\-–—=*_]*$/i.test(l);
-const isEnd = (l: string) => /^[\s\-–—=*_]*end of answer[\s\-–—=*_]*$/i.test(l);
+// "START OF ANSWER FORM", or "START OF ANSWER" as sent before 15 December 2026.
+const isStart = (l: string) => /^[\s\-–—=*_]*start of answer(?: form)?[\s\-–—=*_]*$/i.test(l);
+const isEnd = (l: string) => /^[\s\-–—=*_]*end of answer(?: form)?[\s\-–—=*_]*$/i.test(l);
 
 /** The first complete block outside quoted text, START and END lines included. */
 export function findBlock(
@@ -79,7 +80,7 @@ export function findBlock(
           ok: false,
           problem: {
             message:
-              'The answer has a second "START OF ANSWER" line before its "END OF ANSWER". Keep one of each, around one answer.',
+              'The answer form has a second "START OF ANSWER FORM" line before its "END OF ANSWER FORM". Keep one of each, around one answer form.',
           },
         };
       }
@@ -89,7 +90,7 @@ export function findBlock(
       ok: false,
       problem: {
         message:
-          'The "--- END OF ANSWER ---" line is missing. Put it back after the last field, and send the answer again.',
+          'The "--- END OF ANSWER FORM ---" line is missing. Put it back after the last line, and send the answer form again.',
       },
     };
   }
@@ -98,8 +99,8 @@ export function findBlock(
     ok: false,
     problem: {
       message: quoted
-        ? "The answer is inside the quoted part of your reply, so it can't be read. Copy the whole block, from START OF ANSWER to END OF ANSWER, above the quoted email, and fill it in there."
-        : 'No answer block was found. Include the whole block from the invitation, from "--- START OF ANSWER ---" to "--- END OF ANSWER ---".',
+        ? "The answer form is inside the quoted part of your reply, so it can't be read. Copy the whole answer form, from START OF ANSWER FORM to END OF ANSWER FORM, above the quoted email, and fill it in there."
+        : 'No answer form was found. Include the whole answer form from the invitation, from "--- START OF ANSWER FORM ---" to "--- END OF ANSWER FORM ---".',
     },
   };
 }
@@ -399,7 +400,7 @@ export function parseBlock(text: string, spec: BlockSpec): ParseResult {
         if (!sameDollars) {
           problem(
             n,
-            `The heading says ${c.amount}, but the published figure for ${s.title} is ${shown}. Use the block from this quarter's invitation.`,
+            `The heading says ${c.amount}, but the published figure for ${s.title} is ${shown}. Use the answer form from this quarter's invitation.`,
           );
         }
       }
@@ -434,7 +435,7 @@ export function parseBlock(text: string, spec: BlockSpec): ParseResult {
         continue;
       }
       if (header[key]) {
-        problem(n, `${label} is given twice. Keep one.`);
+        problem(n, `${label} is given twice, and only one can be published. Keep one.`);
         continue;
       }
       header[key] = { value, line: n };
@@ -481,7 +482,7 @@ export function parseBlock(text: string, spec: BlockSpec): ParseResult {
       continue;
     }
     if (current.fields[key]) {
-      problem(n, `${label} is given twice. Keep one.`);
+      problem(n, `${label} is given twice, and only one can be published. Keep one.`);
       continue;
     }
     current.fields[key] = { value, line: n };
@@ -498,7 +499,10 @@ export function parseBlock(text: string, spec: BlockSpec): ParseResult {
       ? slug === spec.slug
       : norm(mp) === norm(spec.mpName) || norm(mp) === norm(spec.slug);
     if (!ok)
-      problem(header.mp!.line, `This answer is for ${spec.mpName}, but the block names "${mp}".`);
+      problem(
+        header.mp!.line,
+        `This answer is for ${spec.mpName}, but the answer form names "${mp}".`,
+      );
   }
   const wantQuarter = quarterLabel(spec.periodEnd);
   const q = header.quarter ? normaliseQuarter(header.quarter.value) : null;
@@ -564,7 +568,7 @@ export function parseBlock(text: string, spec: BlockSpec): ParseResult {
       if (b.arrangement_detail && !b.arrangement) {
         problem(
           f.arrangementDetail!.line,
-          `${LABELS.arrangementDetail} needs ${LABELS.arrangement} answered too.`,
+          `${LABELS.arrangementDetail} can only be published with ${LABELS.arrangement} answered too. Answer it, or empty this line.`,
         );
       }
     } else if (s.kind === "vip") {
@@ -645,7 +649,7 @@ export function parseBlock(text: string, spec: BlockSpec): ParseResult {
       problems: [
         {
           message:
-            "Nothing is filled in. Fill in the fields after each colon, then send the block again.",
+            "Nothing is filled in. Fill in the fields after each colon, then send the answer form again.",
         },
       ],
       lines,
@@ -718,7 +722,10 @@ function draftToEntry(
       );
       ok = false;
     } else if (a.cents === 0) {
-      problem(f.amount.line, `${LABELS.amount} can't be $0. Leave the row blank instead.`);
+      problem(
+        f.amount.line,
+        `${LABELS.amount} is $0, so the row describes nothing. Leave the whole row empty instead.`,
+      );
       ok = false;
     } else {
       // A minus sign marks money paid back or a correction (ADR-017): stored as a refund line.

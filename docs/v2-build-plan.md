@@ -41,13 +41,16 @@ Migration `20261215010000_email_answers.sql`, tested by `email_answers.test.sql`
 - `purge_private_records()` applies ADR-005: an accepted email is kept while its answer is current, then 12 months from when it was replaced or withdrawn; staff-change emails 12 months after the delegation ends; everything else 90 days; ended staff addresses 90 days after removal or after the MP's last term. Message rows stay without their content. Phase 3's daily job calls it.
 - Site: the status line shows the office's note or the site's reason category; withdrawn answers and earlier versions no longer show, as ADR-005 says.
 
-## Phase 3: the answer bot
+## Phase 3: the answer bot, done
 
-- `src/app/api/inbound/answers/route.ts`: verify the webhook secret, store the raw message, apply loop rules, check the sender (ADR-003), parse, record, reply.
-- Replies through Brevo: accepted, refused, sender refused, over limit, quarter closed (ADR-020 wording and headers).
-- Rate limits per sender (10 an hour, 30 a day), stated in every footer.
-- Daily summary email to admin of refusals and failed sender checks; a daily end-to-end test email through the whole path.
-- Admin commands: `pnpm disclosure draft-block <round> <mp>` (writes a filled block from admin's notes, for the plain-words fallback), `pnpm disclosure withdraw` (site withdrawal with a reason category), `pnpm disclosure messages` (recent messages and outcomes).
+- `src/app/api/inbound/answers/route.ts`: checks `INBOUND_SECRET`, takes the raw message (as the body, or JSON `raw`), and calls `src/lib/bot/handle.ts`. Cloudflare's Worker posts the raw message, so no other adapter is needed.
+- `handle.ts`: stores the message once (a retry does nothing twice; a stalled one is finished by the daily job), ignores automatic mail, applies the per-sender limits, finds the block and its MP, checks the sender (ADR-003: an allowed address and a DMARC pass, or DKIM when DMARC isn't reported, read only from the receiving server's `Authentication-Results`), then records the answer, decline, withdrawal or staff change through the database's own checks, and replies.
+- Test mode (the default, `src/lib/bot/mode.ts`): only `<slug>@mailpit.test` can answer, no DMARC result is needed, replies go only to `@mailpit.test`, and staff changes aren't stored. Live: testing addresses and test rounds are refused, and never replied to.
+- Replies (`replies.ts`): published (what was recorded, the page link and the withdraw-only link), recorded (decline, withdrawal, staff change, plus a welcome to new staff), not published yet (each problem marked in the office's own block), not accepted (sender), not read (over the limit), quarter closed. Each carries `Auto-Submitted`, `X-Auto-Response-Suppress` and `X-PaidByYou`, threads under the office's email, and ends with the limits and "keep this email as your record". The entry component replaces the plain block in the published reply in Phase 4.
+- Daily job `/api/cron/answer-bot`: finishes stalled messages, purges private records (ADR-005), and emails admin the day's refusals, failed sender checks (flagged first) and failed replies.
+- Admin commands: `pnpm disclosure receive <file.eml>` (the bot on one email, test mode, local only), `messages`, `draft-block` (a filled block from admin's notes, checked by reading it back), `withdraw` (site withdrawal with a reason category), `delegate`, `sync-senders`.
+- Tests: `src/lib/bot/bot.test.ts`, and `handle.db.test.ts` against a real database in CI's end-to-end job.
+- Receiving: Cloudflare Email Routing and the Email Worker in `workers/answers-inbound/` (ADR-021, set up by [receiving-email.md](receiving-email.md)). Still to do with Phase 0: confirm a real parliament.govt.nz email arrives with `dmarc=pass`, and the daily end-to-end test email through the whole path.
 
 ## Phase 4: the entry component
 
@@ -102,7 +105,7 @@ Migration `20261215010000_email_answers.sql`, tested by `email_answers.test.sql`
 ## Defaults chosen (easy to change)
 
 - Answers address `answers@paidbyyou.nz`; questions `hello@paidbyyou.nz`.
-- Sender limits 10 an hour and 30 a day; one refusal reply per sender every 10 minutes.
+- Sender limits 20 an hour and 60 a day; every refusal to an allowed sender gets a reply; "not accepted" replies only after a DMARC pass, once a day.
 - Plain-words fallback turned around within 5 working days.
 - Staff addresses must be on parliament.govt.nz.
 - A site withdrawal shows a neutral reason category; an office withdrawal shows only the office's optional note.
