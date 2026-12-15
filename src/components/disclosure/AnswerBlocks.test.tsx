@@ -86,3 +86,33 @@ describe("AnswerBlocks with refund lines", () => {
     expect(screen.getByText(/80% explained/)).toBeVisible();
   });
 });
+
+describe("AnswerBlocks with VIP transport", () => {
+  const vipBlocks: Block[] = [
+    {
+      group: "travel",
+      officialCents: 240000,
+      outlier: false,
+      outlierRule: null,
+      parts: [
+        { part: "domestic", officialCents: 30000, vipCents: 0 },
+        { part: "international", officialCents: 200000, vipCents: 0 },
+        { part: "vip", officialCents: 10000, vipCents: 0 },
+      ],
+    },
+  ];
+
+  it("shows the office's one description of VIP transport, or Not given", () => {
+    render(
+      <AnswerBlocks
+        blocks={vipBlocks}
+        answer={{ blocks: { travel: { entries: [], vip_detail: "Car to official events" } } }}
+      />,
+    );
+    expect(screen.getByText("VIP transport")).toBeVisible();
+    expect(screen.getByText("Car to official events")).toBeVisible();
+    cleanup();
+    render(<AnswerBlocks blocks={vipBlocks} answer={{ blocks: {} }} />);
+    expect(screen.getAllByText("Not given").length).toBeGreaterThan(0);
+  });
+});

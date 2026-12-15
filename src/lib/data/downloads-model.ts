@@ -34,6 +34,7 @@ import {
   PURPOSES,
   remainders,
   TRAVEL_PARTS,
+  VIP_PART,
   type Entry,
   type Remainder,
 } from "@/lib/validation/answer";
@@ -406,6 +407,7 @@ export const ITEMS = {
   refund: "Refund or adjustment",
   notDescribed: "Not described",
   stayed: "Where they stayed",
+  vip: "What the VIP transport was for",
   reason: "Reason given",
   aboutRefund: "About the refund",
   family: "Family travel",
@@ -490,6 +492,26 @@ export function explanationItems(inv: InvitationView): ExplanationItem[] {
               figureCents: p.officialCents,
               words: note.note,
             });
+        } else if (p.part === VIP_PART) {
+          // One description covers the whole VIP amount, like the Wellington arrangement.
+          const pr = r.parts![p.part]!;
+          if (a?.vip_detail) {
+            out.push({
+              item: ITEMS.vip,
+              figure,
+              figureCents: p.officialCents,
+              amountCents: pr.described,
+              words: a.vip_detail,
+            });
+          }
+          if (pr.notDescribed > 0) {
+            out.push({
+              item: ITEMS.notDescribed,
+              figure,
+              figureCents: p.officialCents,
+              amountCents: pr.notDescribed,
+            });
+          }
         } else {
           const own = (a?.entries ?? []).filter((e) => e.part === p.part);
           out.push(...lines(own, figure, p.officialCents, r.parts![p.part]!));
@@ -561,7 +583,7 @@ export const EXPLANATION_COLUMNS: CsvColumn<ExplanationRow>[] = [
   {
     name: "item",
     description:
-      "What the row is: Expense, Refund or adjustment, Not described (the part of the figure the office didn't describe), Where they stayed, Reason given, About the refund, Family travel or Note for readers.",
+      "What the row is: Expense, Refund or adjustment, Not described (the part of the figure the office didn't describe), Where they stayed, What the VIP transport was for, Reason given, About the refund, Family travel or Note for readers.",
     value: (r) => r.item,
   },
   {

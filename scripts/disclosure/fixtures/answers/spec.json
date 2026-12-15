@@ -1,0 +1,18 @@
+{
+  "slug": "jane-smith",
+  "mpName": "Jane Smith",
+  "periodEnd": "2027-03-31",
+  "familyAsked": true,
+  "blocks": [
+    {
+      "group": "travel",
+      "officialCents": 1714000,
+      "parts": [
+        { "part": "domestic", "officialCents": 1234000 },
+        { "part": "international", "officialCents": 480000 }
+      ]
+    },
+    { "group": "accommodation_wellington", "officialCents": 945000 },
+    { "group": "accommodation_other", "officialCents": 86000 }
+  ]
+}

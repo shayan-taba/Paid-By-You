@@ -63,6 +63,12 @@ export function figures(rows: { label: string; amount: string; muted?: boolean }
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px;border-collapse:collapse;">${tr}</table>`;
 }
 
+/** A short list of points, as a real list so each one's start and end is clear. */
+export function list(items: string[]): string {
+  const li = items.map((t) => `<li style="margin:0 0 6px;">${linkify(t)}</li>`).join("\n");
+  return `<ul style="margin:0 0 18px;padding-left:22px;">${li}</ul>`;
+}
+
 /** One question: its heading in bold, then the fill-in lines as plain text. */
 export function question(heading: string, lines: string[]): string {
   const body = lines.map((l) => indent(l.replace(/^ {3}/, ""))).join("<br>\n");
@@ -70,10 +76,13 @@ export function question(heading: string, lines: string[]): string {
 <p style="margin:0 0 16px;">${body}</p>`;
 }
 
+/** "**words**" in a fill-in line as bold: the only formatting the questions use. */
+const bold = (html: string) => html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+
 /** Leading spaces as &nbsp;, so the fill-in fields stay indented without white-space. */
 function indent(line: string): string {
   const lead = line.length - line.trimStart().length;
-  return "&nbsp;".repeat(lead) + linkify(line.trimStart());
+  return "&nbsp;".repeat(lead) + bold(linkify(line.trimStart()));
 }
 
 /** Lines of text, one per line, without white-space (for the sign-off). */

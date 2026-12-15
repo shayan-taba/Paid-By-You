@@ -109,11 +109,22 @@ describe("answer validation", () => {
     expect(r.travel?.parts?.international).toEqual({ described: 0, notDescribed: 600, over: 0 });
   });
 
+  it("needs the office's words on each international expense line, not on refunds", () => {
+    const intl = { amount_cents: 100, purpose: "party" as const, part: "international" as const };
+    const parse = (e: object) =>
+      answerSchema.safeParse({ blocks: { travel: { entries: [e] } } }).success;
+    expect(parse(intl)).toBe(false);
+    expect(parse({ ...intl, detail: "Study visit on housing" })).toBe(true);
+    expect(parse({ amount_cents: 100, refund: true, part: "international" })).toBe(true);
+    expect(parse({ ...intl, part: "domestic" })).toBe(true);
+  });
+
   it("allows 8 lines for each part of split travel", () => {
     const line = (part: "domestic" | "international") => ({
       amount_cents: 1,
       purpose: "party" as const,
       part,
+      detail: "Study visit",
     });
     const ok = [...Array(8)]
       .map(() => line("domestic"))
@@ -167,7 +178,7 @@ describe("in your own words limit", () => {
     const over = entrySchema.safeParse(withDetail("a".repeat(MAX_DETAIL + 1)).entries[0]);
     expect(over.error?.issues[0]?.message).toBe(`Up to ${MAX_DETAIL} characters`);
   });
-  it("is 400", () => expect(MAX_DETAIL).toBe(400));
+  it("is 500, the one limit for free text", () => expect(MAX_DETAIL).toBe(500));
 });
 
 describe("refund lines", () => {
@@ -186,5 +197,49 @@ describe("refund lines", () => {
     expect(entrySchema.safeParse({ amount_cents: 100, refund: true }).success).toBe(true);
     const r = entrySchema.safeParse({ amount_cents: 100 });
     expect(r.error?.issues[0]?.path).toEqual(["purpose"]);
+  });
+});
+
+describe("VIP transport (ADR-017, 12 December 2026)", () => {
+  const official = [
+    {
+      group: "travel",
+      officialCents: 240000,
+      parts: [
+        { part: "domestic" as const, officialCents: 30000 },
+        { part: "international" as const, officialCents: 200000 },
+        { part: "vip" as const, officialCents: 10000 },
+      ],
+    },
+  ];
+
+  it("is described by its one description, and domestic lines don't cover it", () => {
+    const lines = {
+      entries: [
+        { amount_cents: 40000, purpose: "party" as const, part: "domestic" as const },
+        { amount_cents: 200000, purpose: "party" as const, part: "international" as const },
+      ],
+    };
+    const without = remainders(official, { blocks: { travel: lines } }).travel!;
+    expect(without.parts!.vip).toEqual({ described: 0, notDescribed: 10000, over: 0 });
+    expect(without.notDescribed).toBe(10000);
+    const withWords = remainders(official, {
+      blocks: { travel: { ...lines, vip_detail: "Car to events" } },
+    }).travel!;
+    expect(withWords.parts!.vip).toEqual({ described: 10000, notDescribed: 0, over: 0 });
+    expect(withWords.notDescribed).toBe(0);
+  });
+
+  it("has no lines, and its description is up to 500 characters", () => {
+    expect(entrySchema.safeParse({ amount_cents: 1, purpose: "party", part: "vip" }).success).toBe(
+      false,
+    );
+    const long = answerSchema.safeParse({
+      blocks: { travel: { entries: [], vip_detail: "x".repeat(501) } },
+    });
+    expect(long.success).toBe(false);
+    expect(tidyAnswer({ blocks: { travel: { entries: [], vip_detail: " Car " } } })).toEqual({
+      blocks: { travel: { entries: [], vip_detail: "Car" } },
+    });
   });
 });

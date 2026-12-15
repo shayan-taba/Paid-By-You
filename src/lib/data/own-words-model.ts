@@ -58,6 +58,9 @@ export function highlights(answer: Answer, max = 3): Highlight[] {
         words: block.arrangement_detail || null,
       });
     }
+    if (block.vip_detail) {
+      all.push({ category, kind: "VIP transport", cents: null, words: block.vip_detail });
+    }
     for (const e of block.entries) {
       all.push({
         category,

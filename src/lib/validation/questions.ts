@@ -9,6 +9,8 @@ import {
   MAX_ENTRIES,
   QUESTION_NAMES,
   TRAVEL_PARTS,
+  VIP_PART,
+  VIP_QUESTION,
   type TravelPart,
 } from "@/lib/validation/answer";
 
@@ -22,9 +24,19 @@ export function questionHeading(b: QuestionBlock): string {
   return `${QUESTION_NAMES[b.group]}: ${formatDollars(b.officialCents)}`;
 }
 
-/** Money paid back within a figure: its own entry, counted against the figure. */
+/**
+ * Money paid back within a figure: one of the same lines, counted against the figure. Said
+ * after the line's fields, so a refund reads as part of the breakdown, not instead of it.
+ */
 export const REFUND_LINES =
-  "Money paid back or corrected can be added as a refund or adjustment, which is taken off what's explained.";
+  "A refund (money paid back or corrected) is also a line: the amount taken off, and your own words.";
+
+/**
+ * Offices can submit part of an answer. Said plainly, with what readers then see, so it's a
+ * fact about the page rather than permission to skip (ADR-002).
+ */
+export const PARTIAL_ANSWER =
+  'You can submit without answering every question or explaining every dollar. A blank question is shown as not answered, and any amount you don\'t describe as "not described by the office".';
 
 /** What's asked about one figure, a sentence a line. */
 export function questionLines(b: QuestionBlock): string[] {
@@ -36,7 +48,7 @@ export function questionLines(b: QuestionBlock): string[] {
       ];
     case "accommodation_other":
       return [
-        `Up to ${MAX_ENTRIES} expenses, each with: amount, type of work, number of nights, type of stay (own home, rented or hotel), where in NZ (region or city), and what it was for in your own words. ${REFUND_LINES}`,
+        `Up to ${MAX_ENTRIES} lines, each with: amount, type of work, number of nights, type of stay (own home, rented or hotel), where in NZ (region or city), and what it was for in your own words. ${REFUND_LINES}`,
       ];
     case "travel":
       if (b.parts?.length) {
@@ -48,18 +60,20 @@ export function questionLines(b: QuestionBlock): string[] {
                   ? `${notAskedText(p.officialCents)}. ${REFUND_INVITE.replace(/\.$/, "")}`
                   : p.officialCents === 0
                     ? notAskedText(0)
-                    : `${formatDollars(p.officialCents)}${
-                        p.vipCents > 0
-                          ? ` (includes ${formatDollars(p.vipCents)} of VIP transport)`
-                          : ""
-                      }`
+                    : p.part === VIP_PART
+                      ? `${formatDollars(p.officialCents)}. ${VIP_QUESTION} One answer covers the whole amount (optional)`
+                      : `${formatDollars(p.officialCents)}${
+                          p.vipCents > 0
+                            ? ` (includes ${formatDollars(p.vipCents)} of VIP transport)`
+                            : ""
+                        }`
               }.`,
           ),
-          `Up to ${MAX_ENTRIES} expenses for each, each with: amount, type of work, number of trips, where (regions, cities or countries), and what it was for in your own words. ${REFUND_LINES}`,
+          `Up to ${MAX_ENTRIES} lines for domestic and for international travel, each with: amount, type of work, number of trips, where (regions, cities or countries), and what it was for in your own words. ${REFUND_LINES}`,
         ];
       }
       return [
-        `Up to ${MAX_ENTRIES} expenses, each with: amount, type of work, number of trips, where (NZ regions or cities, or countries), and what it was for in your own words. ${REFUND_LINES}`,
+        `Up to ${MAX_ENTRIES} lines, each with: amount, type of work, number of trips, where (NZ regions or cities, or countries), and what it was for in your own words. ${REFUND_LINES}`,
       ];
     default:
       return [];
@@ -101,16 +115,13 @@ export function nilLine(nil: ExpenseGroup[]): string | null {
 export const REFUND_INVITE = "Anything worth knowing about this refund is optional.";
 
 /**
- * The asked-about categories with no question this quarter: nil, or a negative figure (a
- * refund or adjustment), for the email and the preview. A sentence a line.
+ * A category whose whole figure is below zero. It gets its own numbered heading, at the same
+ * level as the questions, so it doesn't read as part of the question above it.
  */
-export function notAskedLines(asked: { group: ExpenseGroup }[], adjustments: Adjustment[] = []) {
-  const { nil, negative } = notAskedGroups(asked, adjustments);
-  const line = nilLine(nil);
-  return [
-    ...(line ? [line] : []),
-    ...negative.map(
-      (a) => `${QUESTION_NAMES[a.group]}: ${notAskedText(a.officialCents)}. ${REFUND_INVITE}`,
-    ),
-  ];
+export function refundHeading(a: Adjustment): string {
+  return `${QUESTION_NAMES[a.group]}: ${formatDollars(a.officialCents)} (${NEGATIVE_NOTE})`;
 }
+
+/** What's asked about a whole figure below zero: nothing, except optional words. */
+export const REFUND_ONLY =
+  "Nothing to explain. Anything worth knowing about this refund is optional.";

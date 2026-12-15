@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["syd1"],
+  "git": {
+    "deploymentEnabled": {
+      "v2/**": false
+    }
+  },
   "crons": [
     { "path": "/api/cron/heartbeat", "schedule": "0 20 * * *" },
     { "path": "/api/cron/release-reminder", "schedule": "0 19 21-28 2,5,8,11 *" }

@@ -188,7 +188,7 @@ async function loadVersions(db: Db, invitationIds: string[]) {
       db
         .from("answer_block_notes")
         .select(
-          "answer_id, comparison_group, outlier_reason, outlier_detail, arrangement, arrangement_detail",
+          "answer_id, comparison_group, outlier_reason, outlier_detail, arrangement, arrangement_detail, vip_detail",
         )
         .in("answer_id", chunk)
         .order("answer_id")
@@ -245,6 +245,7 @@ async function loadVersions(db: Db, invitationIds: string[]) {
       const b = block(n.comparison_group);
       if (n.arrangement) b.arrangement = n.arrangement;
       if (n.arrangement_detail) b.arrangement_detail = n.arrangement_detail;
+      if (n.vip_detail) b.vip_detail = n.vip_detail;
       if (n.outlier_reason) b.outlier_reason = n.outlier_reason;
       if (n.outlier_detail) b.outlier_detail = n.outlier_detail;
     }

@@ -1,5 +1,7 @@
 # Data runbook: MPs, expense releases and MPs' answers
 
+> **Note.** This guide describes the code as it is now. Parts of it (office sign-in, the office portal, the compare page) are replaced by v2; it will be updated as each phase of the [v2 build plan](v2-build-plan.md) lands.
+
 What to run, and how to decide each review item. Every command is one line; run them in order. Nothing reaches the public site without a `--commit` from me, and releases are saved unpublished.
 
 The rule behind every decision: **only link a figure or a name to an MP when I'm sure it's the same person, and keep the source's own figures.** When in doubt, leave the item open and check the PDF or parliament.nz.
@@ -244,7 +246,9 @@ pnpm disclosure reset-test <A>
 ### An MP's office replies by email
 
 1. Check the reply's headers (in Gmail, "Show original"): it must come from the MP's official address or one of their delegates, and show `DKIM: PASS` and `SPF: PASS` for parliament.govt.nz. If either fails, confirm with the office by phone or a fresh email first.
-2. Make the template, fill it in from the reply (amounts in cents, the purpose words listed in the file), and enter it. It's published at once.
+2. Make the template, fill it in from the reply (amounts in cents, the purpose words listed in the file), and enter it. It's published at once. The email numbers its choices, so you can copy a number straight in: `"purpose": 2` is select committee, `"arrangement": 3` is hotels (the numbers are in the email's order). A number that isn't one of the choices is refused.
+3. Enter what they wrote, as written. If something breaks a rule (no words for "other", more than 8 lines, a minus sign, words too long), reply and ask them to fix it rather than editing it yourself.
+4. `enter` then emails the office what was entered, with a link to their page and how to ask for a correction. A copy is saved next to the reply file; if sending fails it says so, and you can send the copy by hand.
 
 ```
 pnpm disclosure reply-template <round> <slug>

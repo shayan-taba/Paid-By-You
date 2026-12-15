@@ -1,0 +1,25 @@
+{
+  "ok": true,
+  "action": "explain",
+  "answer": {
+    "blocks": {
+      "travel": {
+        "entries": [
+          {
+            "amount_cents": 980000,
+            "purpose": "travel_home",
+            "row_kind": "scheduled",
+            "trips": 22,
+            "detail": "Weekly flights between Wellington and the electorate, plus two trips to Auckland for community meetings.",
+            "part": "domestic"
+          }
+        ]
+      },
+      "accommodation_wellington": {
+        "entries": [],
+        "arrangement": "rented"
+      }
+    },
+    "family_trips": 0
+  }
+}

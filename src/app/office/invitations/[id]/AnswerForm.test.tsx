@@ -141,16 +141,79 @@ describe("AnswerForm", () => {
         closesAt={null}
       />,
     );
-    expect(screen.getAllByText("A refund or adjustment.")).toHaveLength(2);
+    expect(screen.getAllByText("A refund or adjustment.")).toHaveLength(1);
+    expect(screen.getByText("Nothing to explain.")).toBeVisible();
     expect(screen.queryByRole("group", { name: /Domestic travel, (expense|refund)/ })).toBeNull();
     expect(
       screen.getByRole("group", { name: "International travel, expense 1" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Wellington accommodation: -$19,800")).toBeVisible();
+    // Numbered at the same level as the figures, and the sections after it number on.
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "2. Wellington accommodation: -$19,800 (a refund or adjustment)",
+      }),
+    ).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "3. Family travel" })).toBeVisible();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "4. A note for readers (optional)" }),
+    ).toBeVisible();
     expect(screen.queryByText(/expenses add up to/)).toBeNull();
     const boxes = screen.getAllByLabelText("Anything worth knowing about this refund? (optional)");
     expect(boxes).toHaveLength(2);
     fireEvent.change(boxes[1]!, { target: { value: "Repaid after moving out." } });
     expect(boxes[1]).toHaveValue("Repaid after moving out.");
+  });
+
+  it("says plainly that a partial answer can be submitted, and what readers then see", () => {
+    render(
+      <AnswerForm
+        invitationId="i"
+        blocks={blocks}
+        info={[]}
+        parliament
+        initial={initialState(blocks)}
+        hasAnswer={false}
+        closesAt={null}
+      />,
+    );
+    expect(
+      screen.getByText(
+        /You can submit without answering every question or explaining every dollar/,
+      ),
+    ).toBeVisible();
+    expect(screen.getByLabelText("Number of trips family members took")).toBeInTheDocument();
+  });
+
+  it("asks for one description of VIP transport, which fills its bar", () => {
+    const vip: Block[] = [
+      {
+        group: "travel",
+        officialCents: 240000,
+        outlier: false,
+        outlierRule: null,
+        parts: [
+          { part: "domestic", officialCents: 30000, vipCents: 0 },
+          { part: "international", officialCents: 200000, vipCents: 0 },
+          { part: "vip", officialCents: 10000, vipCents: 0 },
+        ],
+      },
+    ];
+    render(
+      <AnswerForm
+        invitationId="i"
+        blocks={vip}
+        info={[]}
+        parliament
+        initial={initialState(vip)}
+        hasAnswer={false}
+        closesAt={null}
+      />,
+    );
+    expect(screen.queryByRole("group", { name: /VIP transport, expense/ })).toBeNull();
+    const box = screen.getByLabelText("What was the VIP transport for? (optional)");
+    fireEvent.change(box, { target: { value: "Car to official events" } });
+    const section = document.getElementById("q-travel-vip")!;
+    expect(section).toHaveTextContent("100% explained");
   });
 });

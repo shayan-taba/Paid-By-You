@@ -9,6 +9,10 @@ import { formatPeriod } from "../../src/lib/format";
 import * as H from "./email-html";
 import { formatDollars } from "../../src/lib/format";
 import {
+  ARRANGEMENTS,
+  PURPOSES as ANSWER_PURPOSES,
+  refundDollars,
+  type BlockAnswer,
   ARRANGEMENT_CHOICES,
   ENTRY_FIELDS,
   EXAMPLES,
@@ -18,16 +22,22 @@ import {
   QUESTION_NAMES,
   regionsLabel,
   TRAVEL_PARTS,
+  VIP_DETAIL_MAX,
+  VIP_HINT,
+  VIP_PART,
+  VIP_QUESTION,
   WELLINGTON_QUESTION,
   type TravelPart,
 } from "../../src/lib/validation/answer";
 import {
   infoLine,
   NEGATIVE_NOTE,
+  nilLine,
   notAskedGroups,
-  notAskedLines,
-  notAskedText,
+  PARTIAL_ANSWER,
   questionHeading,
+  REFUND_ONLY,
+  refundHeading,
   type Adjustment,
 } from "../../src/lib/validation/questions";
 
@@ -90,12 +100,45 @@ function voice(from: Sender) {
       };
 }
 
-const PURPOSES: Record<ExpenseSource, string> = {
-  parliament:
-    "electorate or constituency work, select committee, party or caucus, other parliamentary business, or other",
-  executive:
-    "ministerial portfolio, electorate or constituency work, select committee, party or caucus, other parliamentary business, or other",
-};
+/**
+ * The types of work, numbered, so a reply can give "2" or the words and either maps to exactly
+ * one choice. "Other" is always last.
+ */
+function purposeChoices(source: ExpenseSource): string[] {
+  return purposeKeys(source).map((k) => PURPOSE_WORDS[k]);
+}
+const PURPOSE_WORDS = {
+  ministerial: "ministerial portfolio",
+  electorate: "electorate or constituency work",
+  select_committee: "select committee",
+  party: "caucus",
+  parliamentary_other: "other parliamentary business",
+  other: "other",
+} as const;
+
+/** The stored type of work for each number the email gives, in the email's order. */
+export function purposeKeys(source: ExpenseSource): (keyof typeof PURPOSE_WORDS)[] {
+  return [
+    ...(source === "executive" ? (["ministerial"] as const) : []),
+    "electorate",
+    "select_committee",
+    "party",
+    "parliamentary_other",
+    "other",
+  ];
+}
+
+/** The stored arrangement for each number the email gives (Wellington, and type of stay). */
+export const ARRANGEMENT_KEYS = ["owned", "rented", "hotel", "other"] as const;
+
+/** "(1) a, (2) b, (3) c" */
+const numbered = (choices: string[]) => choices.map((c, i) => `(${i + 1}) ${c}`).join(", ");
+const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+
+const STAY_CHOICES = ["own home", "rented", "hotel", "other"]
+  .map((c, i) => `${i + 1} ${c}`)
+  .join(", ");
+const WELLINGTON_CHOICES = Object.values(ARRANGEMENT_CHOICES).map(lower);
 
 function example(key: string): string[] {
   const fields = EXAMPLES[key];
@@ -104,71 +147,118 @@ function example(key: string): string[] {
     : [];
 }
 
-const STAY_CHOICES = "own home, rented, hotel or other";
-
 /**
- * The blank fields for one line, to copy into a reply. Labels match the online form, so a
- * reply in this shape can be entered field by field; anything else is read by hand.
+ * The blank fields for one expense line, to copy into a reply. Labels match the online form,
+ * and each says its rule in brackets, so a reply in this shape can be entered as written.
  */
-function lineFields(group: ExpenseGroup, part?: TravelPart): string[] {
+function lineFields(group: ExpenseGroup, source: ExpenseSource, part?: TravelPart): string[] {
   const f = ENTRY_FIELDS[group];
+  const n = purposeChoices(source).length;
   return [
     "Amount: $",
-    "Type of work:",
-    ...(f.trips ? ["Number of trips:"] : []),
-    ...(f.nights ? ["Number of nights:"] : []),
+    `Type of work (1–${n}):`,
+    ...(f.trips ? ["Number of trips (whole number):"] : []),
+    ...(f.nights ? ["Number of nights (whole number):"] : []),
     ...(f.arrangement ? [`Type of stay (${STAY_CHOICES}):`] : []),
     ...(f.regions ? [`${regionsLabel(group, part)}:`] : []),
-    "In your own words:",
+    `In your own words (needed for ${n}, recommended otherwise):`,
   ].map((l) => `      ${l}`);
 }
 
-const linesIntro = `Up to ${MAX_ENTRIES} expenses, each like this (copy it for each one):`;
+/**
+ * How the lines work, said once per figure. Expenses and refunds share one limit, as on the
+ * form, and a refund is named for what it is (money paid back or corrected) rather than as a
+ * negative amount, because the amount is typed after a fixed minus.
+ */
+const linesIntro = (split: boolean) =>
+  `   Up to ${MAX_ENTRIES} lines${split ? " for each part" : ""}, expenses and refunds together. Most will be **expense lines**. Use a **refund line** only for money paid back or corrected.`;
 
-/** A refund or adjustment within a figure: optional, typed as a positive amount after the fixed minus. */
-const refundFields = [
-  "   Any refund or adjustment (only if money was paid back or corrected; it's taken off what's explained):",
-  "      Amount taken off: −$",
-  "      In your own words:",
-];
+const expenseLabel = "   Expense line (copy it for each one):";
 
-/** One figure as a fill-in section: the question, blank fields, then a worked example. */
+/**
+ * A refund or adjustment within a figure: only these three fields, as on the form. It comes
+ * last, after the example, so it reads as part of the same breakdown.
+ */
+function refundFields(source: ExpenseSource, split: boolean): string[] {
+  const n = purposeChoices(source).length;
+  return [
+    `   Refund line (copy it for each one${split ? ", under the part it belongs to" : ""}). Only these fields:`,
+    "      Amount taken off: −$",
+    `      Type of work (1–${n}, optional):`,
+    "      In your own words:",
+  ];
+}
+
+/**
+ * One figure as a fill-in section: the question, blank fields, then a worked example. Each
+ * part of a split figure starts on its own line, in bold in the HTML, after a blank line.
+ * "**...**" marks bold: the HTML shows it, the text version drops the marks.
+ */
 function blockForm(b: Block, source: ExpenseSource): string[] {
   const lines = [questionHeading(b)];
   if (b.group === "accommodation_wellington") {
-    const options = Object.values(ARRANGEMENT_CHOICES).map(
-      (c) => c.charAt(0).toLowerCase() + c.slice(1),
-    );
-    const choices = `${options.slice(0, -1).join(", ")} or ${options.at(-1)}`;
     lines.push(
-      `   ${WELLINGTON_QUESTION} (${choices}):`,
-      '   Anything else worth knowing (optional, needed for "something else"):',
+      `   ${WELLINGTON_QUESTION} ${numbered(WELLINGTON_CHOICES)}`,
+      `      Answer (1–${WELLINGTON_CHOICES.length}):`,
+      `      Anything else worth knowing (needed for ${WELLINGTON_CHOICES.length}, optional otherwise):`,
       "   One answer covers the whole figure.",
     );
   } else if (b.group === "travel" && b.parts?.length) {
+    // Parts explained with lines. VIP transport is answered in one description instead.
+    const asked = b.parts.filter((p) => p.officialCents > 0 && p.part !== VIP_PART);
+    if (asked.length) lines.push(linesIntro(asked.length > 1));
+    const vipLines: string[] = [];
     for (const p of b.parts) {
       const name = TRAVEL_PARTS[p.part];
+      lines.push("");
       if (p.officialCents < 0) {
         lines.push(
-          `   ${name}: ${notAskedText(p.officialCents)}.`,
-          "      About the refund (optional):",
+          `   **${name}: ${formatDollars(p.officialCents)}** (${NEGATIVE_NOTE})`,
+          "      Nothing to explain. Anything worth knowing about this refund (optional):",
         );
       } else if (p.officialCents === 0) {
-        lines.push(`   ${name}: ${notAskedText(0)}.`);
+        lines.push(`   **${name}: nil**, so nothing to explain.`);
+      } else if (p.part === VIP_PART) {
+        // One description covers the whole VIP amount: no lines (ADR-017, 12 December 2026).
+        // It goes last, after the lines' example and refund line, which don't apply to it.
+        lines.pop();
+        vipLines.push(
+          "",
+          `   **${name}: ${formatDollars(p.officialCents)}**`,
+          `   ${VIP_HINT}`,
+          `      ${VIP_QUESTION} (optional, up to ${VIP_DETAIL_MAX} characters):`,
+        );
       } else {
         const vip =
           p.vipCents > 0 ? ` (includes ${formatDollars(p.vipCents)} of VIP transport)` : "";
         lines.push(
-          `   ${name}: ${formatDollars(p.officialCents)}${vip}. ${linesIntro}`,
-          ...lineFields(b.group, p.part),
-          ...refundFields.map((l) => `   ${l}`),
+          `   **${name}: ${formatDollars(p.officialCents)}**${vip}`,
+          expenseLabel,
+          ...lineFields(b.group, source, p.part),
         );
       }
     }
-    const firstPart = b.parts.find((p) => p.officialCents > 0)?.part;
-    if (firstPart) lines.push(...example(`travel:${firstPart}`));
+    const firstPart = asked[0]?.part;
+    if (firstPart) {
+      lines.push(
+        "",
+        ...example(`travel:${firstPart}`),
+        "",
+        ...refundFields(source, asked.length > 1),
+      );
+    }
+    lines.push(...vipLines);
   } else {
-    lines.push(`   ${linesIntro}`, ...lineFields(b.group), ...refundFields, ...example(b.group));
+    lines.push(
+      linesIntro(false),
+      "",
+      expenseLabel,
+      ...lineFields(b.group, source),
+      "",
+      ...example(b.group),
+      "",
+      ...refundFields(source, false),
+    );
   }
   if (b.group === "travel" && source === "executive") {
     lines.push("   Roughly what share was for the minister, staff and spouse:");
@@ -189,9 +279,18 @@ export function invitationEmail(e: InvitationEmail, from: Sender): Rendered {
     const [first, ...rest] = blockForm(b, e.source);
     return { heading: `${i + 1}. ${first}`, lines: rest };
   });
-  const notAsked = [...notAskedLines(asked, e.adjustments), ...info.map(infoLine)];
-  const extras: { heading: string; lines: string[] }[] = [];
+  // A whole figure below zero is numbered like the questions, so it stands on its own.
+  const { nil, negative } = notAskedGroups(asked, e.adjustments);
   let n = asked.length;
+  forms.push(
+    ...negative.map((a) => ({
+      heading: `${++n}. ${refundHeading(a)}`,
+      lines: [`   ${REFUND_ONLY.replace(/ is optional\.$/, " (optional):")}`],
+    })),
+  );
+  const nilText = nilLine(nil);
+  const notAsked = [...(nilText ? [nilText] : []), ...info.map(infoLine)];
+  const extras: { heading: string; lines: string[] }[] = [];
   if (e.source === "parliament") {
     extras.push({
       heading: `${++n}. Family travel`,
@@ -230,18 +329,20 @@ export function invitationEmail(e: InvitationEmail, from: Sender): Rendered {
   const decline = `You can also decline, online or by replying to this email. Your figures then show "Declined" for ${period}.`;
   const onlineHow =
     "The page shows your figures and the questions below. To save or submit, you'll be emailed a 6-digit code. There's no account or password.";
-  const replyHow =
-    "Or reply to this email. Copy the questions below into your reply and fill in what you can. Plain sentences are fine too: every emailed reply is read and entered by hand, so it can take a few days to appear.";
+  const replyLead = "Or reply to this email.";
+  const replyHow = `${replyLead} Copy the questions below into your reply and fill in what you can. Plain sentences are fine too: every emailed reply is read and entered by hand, so it can take a few days to appear.`;
   const published =
     "Online answers are published the moment you submit them, and you can correct them yourself.";
   const questionsTitle = `The questions: your ${which} figures for ${period}`;
+  // The rules for answering, together and before the questions, one point each.
+  const types = purposeChoices(e.source);
   const guidance = [
-    `Type of work, for each expense: ${PURPOSES[e.source]}.`,
-    `"In your own words" is optional, but please add it wherever it helps explain the figure, and always when the type of work is "other" (up to ${MAX_DETAIL} characters).`,
-    "A question left blank is shown as not answered.",
+    `Each expense line needs an amount and a type of work. The other fields are optional. Type of work: ${numbered(types)}. Give the number or the words.`,
+    `"In your own words" is needed when the type of work is ${types.length} (other). Otherwise it's optional, but recommended wherever it helps explain the figure. Up to ${MAX_DETAIL} characters.`,
+    "Readers will look for specifics, such as the dates and places of past trips. Leave out anything that could put someone's safety or privacy at risk: upcoming travel, home addresses and the names of family or staff.",
+    PARTIAL_ANSWER,
+    `Emailed answers are published exactly as written, without edits. If something doesn't follow these rules, ${v.weWill} ask you to fix it before it's published.`,
   ];
-  const specifics =
-    "Readers will look for specifics, so please include the detail that explains each figure, such as the dates and places of past trips. The only exception is anything that could put someone's safety or privacy at risk: leave out upcoming travel, home addresses and the names of family or staff.";
   const next = `Your answer is published exactly as written, labelled as your office's own words. You can update or withdraw it until the next quarter's questions go out. You can still answer after ${nzDate(e.deadline)}, and the answer is then marked as after the deadline.`;
   const terms = `Terms for offices: ${from.siteUrl}/office/terms`;
   const staff = `If a staff member will answer, you can add them after signing in, or reply with their work email address and ${v.weWill} add them.`;
@@ -267,11 +368,9 @@ export function invitationEmail(e: InvitationEmail, from: Sender): Rendered {
     "",
     questionsTitle.toUpperCase(),
     "",
-    ...guidance,
+    ...guidance.map((g) => `- ${g}`),
     "",
     ...questions,
-    "",
-    specifics,
     "",
     "WHAT HAPPENS NEXT",
     "",
@@ -285,7 +384,10 @@ export function invitationEmail(e: InvitationEmail, from: Sender): Rendered {
     questionsLine,
     "",
     ...signOff,
-  ].join("\n");
+  ]
+    .join("\n")
+    // Bold marks are for the HTML; plain text has none.
+    .replace(/\*\*/g, "");
 
   const html = H.layout({
     title: `Your ${period} expenses`,
@@ -311,14 +413,13 @@ export function invitationEmail(e: InvitationEmail, from: Sender): Rendered {
       H.h2("How to answer"),
       H.link("Answer online (recommended)", e.link),
       H.p(onlineHow),
-      H.p(replyHow),
+      H.raw(`<strong>${H.esc(replyLead)}</strong>${H.esc(replyHow.slice(replyLead.length))}`),
       H.p(published),
       H.h2(questionsTitle),
-      H.p(guidance.join(" "), "color:#4A525C;font-size:14px;"),
+      H.list(guidance),
       ...forms.map((f) => H.question(f.heading, f.lines)),
       ...notAsked.map((t) => H.p(t, "color:#4A525C;font-size:14px;")),
       ...extras.map((f) => H.question(f.heading, f.lines)),
-      H.p(specifics),
       H.h2("What happens next"),
       H.p(next),
       H.p(terms),
@@ -353,12 +454,13 @@ export function reminderEmail(
 ): Rendered {
   const period = formatPeriod(e.periodStart, e.periodEnd);
   const v = voice(from);
+  const replyBold = `simply reply to ${v.our} first email`;
   const lines = [
     `Kia ora ${e.mpName} MP,`,
     "",
     `A reminder about the questions on your ${period} expenses. ${e.answeredSoFar} ${e.answeredSoFar === 1 ? "MP has" : "MPs have"} answered so far this quarter.`,
     "",
-    `Answer online (recommended), or simply reply to ${v.our} first email.`,
+    `Answer online (recommended), or ${replyBold}.`,
     "",
     `Online: ${e.link}`,
     "",
@@ -381,9 +483,123 @@ export function reminderEmail(
     body: [
       ...[first!, rest[0]!].map((t) => H.p(t)),
       H.link("Online", e.link),
-      ...rest.slice(1, -1).map((t) => H.p(t)),
+      // The reply option in bold, as in the invitation.
+      ...rest
+        .slice(1, -1)
+        .map((t) => H.raw(H.esc(t).replace(replyBold, `<strong>${replyBold}</strong>`))),
       H.lines(rest.at(-1)!.split("\n"), "margin-bottom:0;"),
     ].join("\n"),
   });
   return { subject: `Reminder: your ${period} expenses`, text, html };
+}
+
+/** An answer as entered from an emailed reply: the payload record_answer stores. */
+export type EnteredAnswer = {
+  note?: string;
+  family_trips?: number | null;
+  blocks: Record<string, BlockAnswer>;
+  refunds?: { group: string; part?: string; note: string }[];
+};
+
+/** What was entered, a line a fact, so the office can check it against what they sent. */
+export function enteredLines(a: EnteredAnswer, familyAsked: boolean): string[] {
+  const out: string[] = [];
+  const order = ["travel", "accommodation_wellington", "accommodation_other"];
+  const groups = Object.keys(a.blocks).sort((x, y) => order.indexOf(x) - order.indexOf(y));
+  for (const g of groups) {
+    const b = a.blocks[g]!;
+    const name = QUESTION_NAMES[g as ExpenseGroup] ?? g;
+    if (b.arrangement) {
+      out.push(
+        `${name}: ${ARRANGEMENTS[b.arrangement]}${b.arrangement_detail ? `. "${b.arrangement_detail}"` : ""}`,
+      );
+    }
+    const parts = [...new Set(b.entries.map((e) => e.part ?? ""))];
+    for (const part of parts) {
+      out.push(part ? `${name}, ${lower(TRAVEL_PARTS[part as TravelPart])}:` : `${name}:`);
+      for (const e of b.entries.filter((x) => (x.part ?? "") === part)) {
+        const facts = [
+          e.refund
+            ? `Refund or adjustment ${refundDollars(e.amount_cents, formatDollars)}`
+            : formatDollars(e.amount_cents),
+          ...(e.purpose ? [ANSWER_PURPOSES[e.purpose]] : []),
+          ...(e.trips != null ? [`${e.trips} ${e.trips === 1 ? "trip" : "trips"}`] : []),
+          ...(e.nights != null ? [`${e.nights} ${e.nights === 1 ? "night" : "nights"}`] : []),
+          ...(e.arrangement ? [ARRANGEMENTS[e.arrangement]] : []),
+          ...(e.regions ? [e.regions] : []),
+          ...(e.detail ? [`"${e.detail}"`] : []),
+        ];
+        out.push(`  - ${facts.join(" · ")}`);
+      }
+    }
+    if (b.vip_detail) out.push(`${name}, VIP transport: "${b.vip_detail}"`);
+  }
+  for (const r of a.refunds ?? []) {
+    const name = QUESTION_NAMES[r.group as ExpenseGroup] ?? r.group;
+    const part = r.part ? `, ${lower(TRAVEL_PARTS[r.part as TravelPart])}` : "";
+    out.push(`${name}${part}, about the refund: "${r.note}"`);
+  }
+  if (familyAsked) {
+    out.push(
+      `Family travel: ${a.family_trips != null ? `${a.family_trips} ${a.family_trips === 1 ? "trip" : "trips"}` : "not given"}`,
+    );
+  }
+  out.push(`Note for readers: ${a.note ? `"${a.note}"` : "not given"}`);
+  return out;
+}
+
+/**
+ * Sent after an emailed reply is entered (ADR-001 to ADR-010: a confirmation goes to the MP's
+ * address). It lists what was entered, so a typing slip is caught by the office, and says how
+ * to correct it, so email answerers get the same say over what's shown as the form gives.
+ */
+export function answerConfirmationEmail(
+  e: {
+    mpName: string;
+    periodStart: string;
+    periodEnd: string;
+    kind: "answered" | "declined";
+    pageUrl: string;
+    answer?: EnteredAnswer;
+    familyAsked: boolean;
+  },
+  from: Sender,
+): Rendered {
+  const period = formatPeriod(e.periodStart, e.periodEnd);
+  const v = voice(from);
+  const intro =
+    e.kind === "declined"
+      ? `${cap(v.weWill.replace(/'ll$/, "'ve"))} recorded that you declined to answer about your ${period} expenses, as your email said. Your figures now show "Declined" for ${period}: ${e.pageUrl}`
+      : `${cap(v.weWill.replace(/'ll$/, "'ve"))} published your office's answer about your ${period} expenses, entered from your emailed reply exactly as written. It's now on your page: ${e.pageUrl}`;
+  const entered = e.kind === "answered" && e.answer ? enteredLines(e.answer, e.familyAsked) : [];
+  const fix =
+    e.kind === "declined"
+      ? `If that's not right, reply to this email. You can still answer while the quarter is open.`
+      : `Please check it against what you sent. If anything doesn't match, reply to this email and ${v.weWill} correct it. A correction is published as a new version, and the earlier one stays visible in the page's history.`;
+  const signOff = ["Ngā mihi,", v.signOff, `Paid By You, ${from.siteUrl}`];
+  const text = [
+    `Kia ora ${e.mpName} MP,`,
+    "",
+    intro,
+    ...(entered.length ? ["", "What was entered:", "", ...entered] : []),
+    "",
+    fix,
+    "",
+    ...signOff,
+  ].join("\n");
+  const html = H.layout({
+    title: `Your ${period} answer is published`,
+    body: [
+      H.p(`Kia ora ${e.mpName} MP,`),
+      H.p(intro),
+      ...(entered.length ? [H.h2("What was entered"), H.lines(entered)] : []),
+      H.p(fix),
+      H.lines(signOff, "margin-bottom:0;"),
+    ].join("\n"),
+  });
+  const subject =
+    e.kind === "declined"
+      ? `Recorded: you declined to answer about your ${period} expenses`
+      : `Published: your answer about your ${period} expenses`;
+  return { subject, text, html };
 }

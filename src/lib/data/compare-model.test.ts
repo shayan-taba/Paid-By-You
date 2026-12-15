@@ -334,7 +334,7 @@ describe("words", () => {
 
   it("summarises an answer line in a few words", () => {
     expect(lineSummary({ amount_cents: 1, purpose: "party", regions: "Auckland" })).toBe(
-      "Party or caucus: Auckland",
+      "Party work in Parliament (such as caucus): Auckland",
     );
     expect(
       lineSummary({ amount_cents: 1, purpose: "other", detail: "x".repeat(200) }),

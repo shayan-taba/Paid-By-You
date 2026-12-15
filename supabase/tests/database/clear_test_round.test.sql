@@ -20,11 +20,12 @@ select rel::uuid, 'b2000000-0000-0000-0000-000000000001',
        (select id from public.expense_columns where label = 'ct|air'), 70000, 'X', 'x', 1
 from (values ('c2000000-0000-0000-0000-000000000001'), ('c2000000-0000-0000-0000-000000000002')) v(rel);
 
-insert into public.disclosure_rounds (id, source, period_start, period_end, release_id) values
+-- Question set 1 (the web form's): these tests are about lines in general.
+insert into public.disclosure_rounds (id, source, period_start, period_end, release_id, question_set) values
   ('d2000000-0000-0000-0000-000000000001', 'parliament', '2026-07-01', '2026-09-30',
-   'c2000000-0000-0000-0000-000000000001'),
+   'c2000000-0000-0000-0000-000000000001', 1),
   ('d2000000-0000-0000-0000-000000000002', 'parliament', '2032-01-01', '2032-03-31',
-   'c2000000-0000-0000-0000-000000000002');
+   'c2000000-0000-0000-0000-000000000002', 1);
 do $$ begin
   perform public.prepare_round('d2000000-0000-0000-0000-000000000001');
   perform public.prepare_round('d2000000-0000-0000-0000-000000000002');
