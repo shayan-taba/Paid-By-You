@@ -10,6 +10,7 @@ export function ResponseSummary({ counts }: { counts: Counts }) {
     ["declined", counts.declined],
     ["no_response", counts.no_response],
     ["withdrawn", counts.withdrawn],
+    ["withdrawn_by_site", counts.withdrawn_by_site],
   ] as const;
   return (
     <div>
@@ -42,6 +43,8 @@ function labelFor(state: string) {
       return "declined";
     case "no_response":
       return "no response";
+    case "withdrawn_by_site":
+      return "withdrawn by the site";
     default:
       return "withdrawn";
   }

@@ -31,6 +31,7 @@ export const STATES: Record<
   declined: { label: "Declined", glyph: "declined", tone: "neutral" },
   no_response: { label: "No response", glyph: "no_response", tone: "neutral" },
   withdrawn: { label: "Withdrawn", glyph: "withdrawn", tone: "neutral" },
+  withdrawn_by_site: { label: "Withdrawn by the site", glyph: "withdrawn", tone: "neutral" },
   not_asked: { label: "Not asked", glyph: "not_asked", tone: "neutral" },
 };
 

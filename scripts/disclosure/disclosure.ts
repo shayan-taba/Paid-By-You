@@ -26,9 +26,13 @@
  *   pnpm disclosure enter <file> --sender-check passed      or --sender-check confirmed
  *                                       publishes it, then emails the office what was entered
  *                                       (numbered choices from the email, like "2", are accepted)
- *   pnpm disclosure withdraw <round> <slug> --reason "..."
- *   pnpm disclosure delegate add <slug> <address>
- *   pnpm disclosure delegate remove <slug> <address>
+ *   pnpm disclosure withdraw <round> <slug> --reason third_party_privacy|safety|legal [--note "..."]
+ *                                       the site takes the current answer down (ADR-010); the
+ *                                       reason category and note are shown publicly
+ *   pnpm disclosure sync-senders                            allowed senders from the MPs' official
+ *                                       addresses (run after import-emails)
+ *   pnpm disclosure delegate add <slug> <address>           admin adds a staff address; offices
+ *   pnpm disclosure delegate remove <slug> <address>        normally do this by email (ADR-003)
  *   pnpm disclosure release <round> <slug> [--was-sent]   after a run stopped mid-send
  *   pnpm disclosure reset-test <round>                      local test rounds only: unsend, to send again
  *   pnpm disclosure clear-test <round>                      local test rounds only: delete its answers and drafts
@@ -86,6 +90,7 @@ const { values: opts, positionals } = parseArgs({
     "test-to": { type: "string" },
     "sender-check": { type: "string" },
     reason: { type: "string" },
+    note: { type: "string" },
     "was-sent": { type: "boolean", default: false },
     "test-round": { type: "boolean", default: false },
     only: { type: "string" },
@@ -1361,28 +1366,47 @@ async function enter() {
   }
 }
 
+const SITE_REASONS = ["third_party_privacy", "safety", "legal"] as const;
+
+/** A site withdrawal (ADR-010). Offices withdraw by email or the withdraw-only link. */
 async function withdraw() {
   const r = await round(positionals[1]);
   const slug = positionals[2];
-  if (!opts.reason) throw new Error('withdraw needs --reason "..." (shown publicly)');
+  const category = opts.reason as (typeof SITE_REASONS)[number] | undefined;
+  if (!category || !SITE_REASONS.includes(category)) {
+    throw new Error(`withdraw needs --reason ${SITE_REASONS.join("|")} (shown publicly)`);
+  }
   const i = (await invitationsFor(r.id)).find((x) => x.slug === slug);
   if (!i) throw new Error(`${slug} isn't invited in this round`);
-  const { data: latest, error } = await db
-    .from("answers")
-    .select("id, version")
-    .eq("invitation_id", i.id)
-    .order("version", { ascending: false })
-    .limit(1);
+  const { data: current, error } = await db
+    .from("current_answers")
+    .select("answer_id, version")
+    .eq("invitation_id", i.id);
   if (error) throw error;
-  if (!latest.length) throw new Error(`${slug} has no answer to withdraw`);
+  if (!current.length) throw new Error(`${slug} has no current answer to withdraw`);
   const { error: wErr } = await db.rpc("withdraw_answer", {
-    target_answer: latest[0]!.id,
-    why: opts.reason,
+    target_answer: current[0]!.answer_id,
+    by_whom: "site",
+    note: opts.note ?? null,
+    category,
   });
   if (wErr) throw wErr;
-  console.log(`${slug}: version ${latest[0]!.version} withdrawn ("${opts.reason}").`);
+  console.log(`${slug}: version ${current[0]!.version} withdrawn by the site (${category}).`);
+  console.log(
+    "Tell the office why, and that it can send a corrected answer while the quarter is open.",
+  );
 }
 
+async function syncSenders() {
+  const { data, error } = await db.rpc("sync_official_senders");
+  if (error) throw error;
+  const n = data as { added: number; removed: number; skipped: number };
+  console.log(
+    `Official addresses: ${n.added} added, ${n.removed} ended, ${n.skipped} skipped (not on parliament.govt.nz).`,
+  );
+}
+
+/** Admin's staff change. Offices make their own by email (ADR-003). */
 async function delegate() {
   const [, action, slug, address] = positionals;
   if (!slug || !address || (action !== "add" && action !== "remove")) {
@@ -1390,31 +1414,20 @@ async function delegate() {
   }
   const { data: mp, error } = await db.from("mps").select("id").eq("slug", slug).single();
   if (error) throw new Error(`No MP ${slug}`);
+  const { data: changed, error: rpcErr } = await db.rpc(
+    action === "add" ? "add_staff" : "remove_staff",
+    { target_mp: mp.id, staff_address: address },
+  );
+  if (rpcErr) throw rpcErr;
   if (action === "add") {
-    if (!/@parliament\.govt\.nz$/i.test(address)) {
-      console.log("Note: not a parliament.govt.nz address. Only add it if the MP's office asked.");
-    }
-    const userId = await ensureUser(address);
-    const { error: insErr } = await db.from("office_members").insert({
-      user_id: userId,
-      mp_id: mp.id,
-      role: "staff",
-      email: address.toLowerCase(),
-    });
-    if (insErr) throw insErr;
-    console.log(`${address} can now answer for ${slug}.`);
-  } else {
-    const { data, error: updErr } = await db
-      .from("office_members")
-      .update({ revoked_at: new Date().toISOString() })
-      .eq("mp_id", mp.id)
-      .eq("role", "staff")
-      .ilike("email", address)
-      .is("revoked_at", null)
-      .select("user_id");
-    if (updErr) throw updErr;
     console.log(
-      data.length ? `${address} removed from ${slug}.` : `${address} had no access to ${slug}.`,
+      changed
+        ? `${address} can now answer for ${slug}.`
+        : `${address} could already answer for ${slug}.`,
+    );
+  } else {
+    console.log(
+      changed ? `${address} removed from ${slug}.` : `${address} had no access to ${slug}.`,
     );
   }
 }
@@ -1435,6 +1448,7 @@ async function main() {
     parse,
     enter,
     withdraw,
+    "sync-senders": syncSenders,
     delegate,
     release,
     "reset-test": resetTest,

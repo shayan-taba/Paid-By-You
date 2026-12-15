@@ -155,7 +155,7 @@ export function RoundResponses({
                   </TableCell>
                   <TableCell>
                     <StatusBadge state={r.status} />
-                    {r.answeredAt && r.status !== "withdrawn" && (
+                    {r.answeredAt && !r.status.startsWith("withdrawn") && (
                       <span className="block text-sm text-[#4A525C]">
                         {formatNzDate(r.answeredAt)}
                       </span>

@@ -27,16 +27,19 @@ Answering is the critical path, so the pilot comes before the rest of the site: 
 - Migrations: question sets, kinds of cost and the new choices (`20261213000000`, `20261213010000`); one 500-character limit for free text (`20261215000000`).
 - Still to collect: the real reply samples from Phase 0, which replace the synthetic fixtures.
 
-## Phase 2: database
+## Phase 2: database, done
 
-- `allowed_senders`: MP, address, kind (official or staff), added and removed dates. Seeded from Parliament's MP list; staff rows created by `add-staff`.
-- `inbound_messages`: raw message (private), Message-ID, hash, sender, authentication results, action, outcome, problems, timestamps. Unique on Message-ID and hash, so a retried webhook does nothing twice. Purged by ADR-005's schedule.
-- `published_answers`: one row per accepted `explain`, linked to its message; `answer_actions` for decline and withdraw, with the optional note and who withdrew (office or site). A view `current_answers` exposes only the latest state per MP and quarter. Public RLS reads only that view.
-- `withdraw_links`: hashed token, answer, expiry (when replaced or the quarter closes).
-- `record_answer` takes the parsed payload plus the message id, and is callable only with the server key.
-- Remove `office_members`, invitation tokens, and office sign-in policies; keep admin RLS with MFA.
-- Status logic (ADR-006) adds "Withdrawn (date)" and "Withdrawn by the site (date)".
-- pgTAP: public can't see earlier or withdrawn answers, raw messages or senders; a retry can't publish twice; a closed quarter refuses changes; only the MP's own address can change staff.
+Migration `20261215010000_email_answers.sql`, tested by `email_answers.test.sql` and the rewritten `disclosure.test.sql`.
+
+- `allowed_senders`: MP, address (lower case, parliament.govt.nz only), kind (official or staff), when added and removed, and the email that made each change. One live official address per MP. `sync_official_senders()` fills official rows from `mps.official_email` (`pnpm disclosure sync-senders`). `add_staff` and `remove_staff` accept a change only from the MP's own official address; admin can make one with no address (`pnpm disclosure delegate`). `sender_kind_for(address, mp)` is the bot's lookup.
+- `inbound_messages`: raw message, Message-ID, SHA-256 of the raw message, sender, the receiving server's authentication results, whether the sender passed for which MP, action, outcome, problems, timestamps. Unique on Message-ID and hash: `store_inbound_message` returns the first row for a retry, with its outcome. Content can't be changed once stored, only purged.
+- Answers reuse the existing `answers` tables (every version kept, append-only) rather than new `published_answers` and `answer_actions` tables, so Phase 1's `record_answer` rules and the existing views carry over. Each answer and withdrawal links to its message, uniquely, so a retried email can't publish twice. `record_answer` takes the message id, checks that its sender passed for that MP, and marks it accepted.
+- The public sees only the current answer: earlier versions and withdrawn answers are kept privately (RLS through `answer_is_current`). `current_answers` lists them. Statuses stay public through `latest_answers` and `invitation_status`, which give the withdrawal date, the note, and who withdrew, and nothing of a withdrawn answer's content.
+- Withdrawals: by the office (email or link, while the quarter is open) or by the site (any time, with a reason category: third party's private information, safety, legal). The note is optional, up to 500 characters. Statuses add "withdrawn_by_site".
+- `withdraw_links`: a hashed token per answer. `create_withdraw_link` makes it for the confirmation email; `withdraw_link_answer` shows what it would withdraw and changes nothing; `withdraw_by_link` withdraws. A link stops working when its answer is replaced or withdrawn, or the quarter closes.
+- `record_answer`, `withdraw_answer` and every new function are for the server key only. Office sign-in is retired: `submit_answer`, `decline_invitation`, `draft_remainders`, `invitation_for_token`, the draft and office-member policies are revoked. The tables and the office pages go in Phase 8.
+- `purge_private_records()` applies ADR-005: an accepted email is kept while its answer is current, then 12 months from when it was replaced or withdrawn; staff-change emails 12 months after the delegation ends; everything else 90 days; ended staff addresses 90 days after removal or after the MP's last term. Message rows stay without their content. Phase 3's daily job calls it.
+- Site: the status line shows the office's note or the site's reason category; withdrawn answers and earlier versions no longer show, as ADR-005 says.
 
 ## Phase 3: the answer bot
 

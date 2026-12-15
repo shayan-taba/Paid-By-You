@@ -1,18 +1,13 @@
 -- Voluntary disclosure: questions, access rules, immutability, status and remainders.
+-- Answers come by email and are recorded with the server key (ADR-003); email_answers.test.sql
+-- covers senders, messages, withdraw links and what the public can't see.
 -- Run with: pnpm db:test  (supabase test db)
 begin;
-select plan(59);
+select plan(50);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures. A, D and E are electorate MPs, B is a list MP, C left Parliament.
 -- ---------------------------------------------------------------------------
-insert into auth.users (id, email) values
-  ('a0000000-0000-0000-0000-000000000001', 'mp.a@parliament.govt.nz'),
-  ('a0000000-0000-0000-0000-000000000002', 'staff.a@parliament.govt.nz'),
-  ('a0000000-0000-0000-0000-000000000003', 'outsider@example.com'),
-  ('a0000000-0000-0000-0000-000000000004', 'mp.b@parliament.govt.nz'),
-  ('a0000000-0000-0000-0000-000000000005', 'mp.e@parliament.govt.nz');
-
 insert into public.mps (id, slug, full_name, electorate) values
   ('b0000000-0000-0000-0000-00000000000a', 'mp-a', 'MP A', 'Ōtaki'),
   ('b0000000-0000-0000-0000-00000000000b', 'mp-b', 'MP B', null),
@@ -26,11 +21,6 @@ insert into public.mp_terms (mp_id, parliament_no, started_on, ended_on, status)
   ('b0000000-0000-0000-0000-00000000000c', 54, '2023-10-14', '2026-11-07', 'ended'),
   ('b0000000-0000-0000-0000-00000000000d', 55, '2026-11-07', null, 'sworn_in'),
   ('b0000000-0000-0000-0000-00000000000e', 55, '2026-11-07', null, 'sworn_in');
-
-insert into public.office_members (user_id, mp_id, role, email) values
-  ('a0000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-00000000000a', 'mp', 'mp.a@parliament.govt.nz'),
-  ('a0000000-0000-0000-0000-000000000004', 'b0000000-0000-0000-0000-00000000000b', 'mp', 'mp.b@parliament.govt.nz'),
-  ('a0000000-0000-0000-0000-000000000005', 'b0000000-0000-0000-0000-00000000000e', 'mp', 'mp.e@parliament.govt.nz');
 
 insert into public.expense_columns (source, label, key, comparison_group, name, in_total) values
   ('parliament', 't|air', 't_air', 'travel', 'Air travel', true),
@@ -100,10 +90,9 @@ select is((select count(*)::int from public.disclosure_blocks b
           'blocks of unsent invitations are hidden');
 reset role;
 
--- Send: the round now, and the link tokens are stored hashed.
+-- Send.
 update public.disclosure_rounds set invited_at = now() where id = 'd0000000-0000-0000-0000-000000000001';
-update public.invitations set sent_at = now(),
-       token_hash = encode(sha256(convert_to('tok-' || substr(mp_id::text, 36, 1), 'UTF8')), 'hex')
+update public.invitations set sent_at = now()
  where round_id = 'd0000000-0000-0000-0000-000000000001';
 
 select is((select (deadline_at at time zone 'Pacific/Auckland')::date
@@ -114,111 +103,62 @@ select is((select (deadline_at at time zone 'Pacific/Auckland')::date
 select throws_ok($$select public.prepare_round('d0000000-0000-0000-0000-000000000001')$$, 'P0001', null,
                  'questions can''t change after sending');
 
+-- An answer for an MP in the first round, as the bot records it after the sender check.
+create function pg_temp.answer(slug text, payload jsonb, kind public.answer_kind default 'answered',
+                               rnd uuid default 'd0000000-0000-0000-0000-000000000001')
+returns bigint language sql as $f$
+  select public.record_answer(
+    (select i.id from public.invitations i join public.mps m on m.id = i.mp_id
+      where m.slug = $1 and i.round_id = $4), $3, 'email', $2, null, 'passed');
+$f$;
+
 -- ---------------------------------------------------------------------------
--- The invitation link and public reads
+-- Public reads, and what the public can't do
 -- ---------------------------------------------------------------------------
 set local role anon;
-select is((select mp_id from public.invitation_for_token('tok-a')),
-          'b0000000-0000-0000-0000-00000000000a'::uuid, 'the link opens the right MP without signing in');
-select is((select count(*)::int from public.invitation_for_token('wrong')), 0, 'a wrong token opens nothing');
 select is((select status from public.invitation_status where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
           'invited', 'status starts as invited');
 select throws_ok($$select token_hash from public.invitations$$, '42501', null, 'the public can''t read token hashes');
 select throws_ok($$select public.record_answer('00000000-0000-0000-0000-000000000000', 'answered', 'form', '{}', null)$$,
                  '42501', null, 'the public can''t record answers');
-select throws_ok($$select public.submit_answer((select invitation_id from public.invitation_for_token('tok-a')), '{}')$$,
-                 '42501', null, 'the link can show but never submit');
+select throws_ok($$select public.invitation_for_token('x')$$, '42501', null, 'invitation links are retired');
+reset role;
+set local role authenticated;
+select throws_ok($$select public.submit_answer('00000000-0000-0000-0000-000000000000', '{}')$$,
+                 '42501', null, 'office sign-in is retired: no submitting');
+select throws_ok($$select count(*) from public.answer_drafts$$, '42501', null, 'and no drafts');
 reset role;
 
 -- ---------------------------------------------------------------------------
--- Delegation
+-- Answering, checks and immutability
 -- ---------------------------------------------------------------------------
-set local role authenticated;
-set local request.jwt.claims = '{"sub":"a0000000-0000-0000-0000-000000000001","role":"authenticated"}';
-select lives_ok($$insert into public.office_members (user_id, mp_id, role, email, added_by) values
-  ('a0000000-0000-0000-0000-000000000002', 'b0000000-0000-0000-0000-00000000000a', 'staff',
-   'staff.a@parliament.govt.nz', 'a0000000-0000-0000-0000-000000000001')$$, 'the MP adds a staff member');
-select throws_ok($$insert into public.office_members (user_id, mp_id, role, added_by) values
-  ('a0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-00000000000a', 'mp',
-   'a0000000-0000-0000-0000-000000000001')$$, '42501', null, 'the MP can''t add a second MP');
-select throws_ok($$update public.office_members set role = 'mp'
-   where user_id = 'a0000000-0000-0000-0000-000000000002'$$, '42501', null, 'the MP can''t promote staff');
-select throws_ok($$update public.office_members set revoked_at = now()
-   where user_id = 'a0000000-0000-0000-0000-000000000001'$$, '42501', null, 'only admin changes the MP''s own access');
-
-set local request.jwt.claims = '{"sub":"a0000000-0000-0000-0000-000000000002","role":"authenticated"}';
-select throws_ok($$insert into public.office_members (user_id, mp_id, role, added_by) values
-  ('a0000000-0000-0000-0000-000000000003', 'b0000000-0000-0000-0000-00000000000a', 'staff',
-   'a0000000-0000-0000-0000-000000000002')$$, '42501', null, 'staff can''t add delegates');
-
--- ---------------------------------------------------------------------------
--- Drafts and the live remainder
--- ---------------------------------------------------------------------------
-select lives_ok($$insert into public.answer_drafts (invitation_id, content) values (
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
-  '{"blocks":{"travel":{"entries":[{"amount_cents":30000,"purpose":"electorate"}]}}}')$$,
-  'staff save a draft');
-select is((select not_described_cents from public.draft_remainders(
-            (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'))
-           where comparison_group = 'travel'), 70000::bigint, 'the draft shows what isn''t described yet');
-
-set local request.jwt.claims = '{"sub":"a0000000-0000-0000-0000-000000000003","role":"authenticated"}';
-select is((select count(*)::int from public.answer_drafts), 0, 'an outsider can''t read drafts');
-select throws_ok($$insert into public.answer_drafts (invitation_id) values (
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000b'))$$,
-  '42501', null, 'an outsider can''t write a draft');
-select throws_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'), '{}')$$,
-  '42501', null, 'an outsider can''t submit for another MP');
-
--- ---------------------------------------------------------------------------
--- Submitting, checks and immutability
--- ---------------------------------------------------------------------------
-set local request.jwt.claims = '{"sub":"a0000000-0000-0000-0000-000000000002","role":"authenticated"}';
-select lives_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
+select lives_ok($$select pg_temp.answer('mp-a',
   '{"note":"Two committee trips.","family_trips":0,"blocks":{
      "travel":{"entries":[{"amount_cents":60000,"purpose":"select_committee","trips":2,"regions":"Auckland"},
                           {"amount_cents":10000,"purpose":"party","trips":1}]},
-     "accommodation_wellington":{"arrangement":"rented"}}}')$$, 'staff submit an answer');
-select throws_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
-  '{"blocks":{"travel":{"outlier_reason":"one_off_event"}}}')$$, 'P0001', null,
-  'no outlier answer where nothing was flagged');
-select throws_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
-  '{"blocks":{"travel":{"entries":[{"amount_cents":1,"purpose":"ministerial"}]}}}')$$, 'P0001', null,
-  'ministerial purpose is only for DIA figures');
-select throws_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
+     "accommodation_wellington":{"arrangement":"rented"}}}')$$, 'an answer is recorded');
+select throws_ok($$select pg_temp.answer('mp-a', '{"blocks":{"travel":{"outlier_reason":"one_off_event"}}}')$$,
+  'P0001', null, 'no outlier answer where nothing was flagged');
+select throws_ok($$select pg_temp.answer('mp-a', '{"blocks":{"travel":{"entries":[{"amount_cents":1,"purpose":"ministerial"}]}}}')$$,
+  'P0001', null, 'ministerial purpose is only for DIA figures');
+select throws_ok($$select pg_temp.answer('mp-a',
   '{"blocks":{"travel":{"entries":[{"amount_cents":1,"purpose":"other"},{"amount_cents":1,"purpose":"other"},
     {"amount_cents":1,"purpose":"other"},{"amount_cents":1,"purpose":"other"},{"amount_cents":1,"purpose":"other"},
     {"amount_cents":1,"purpose":"other"},{"amount_cents":1,"purpose":"other"},{"amount_cents":1,"purpose":"other"},
     {"amount_cents":1,"purpose":"other"}]}}}')$$, 'P0001', null, 'at most 8 entries a block');
-select throws_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
-  '{"blocks":{"travel":{"entries":[{"amount_cents":1,"purpose":"other"}]}}}')$$, '23514', null,
-  'an "other" entry needs a description');
-select throws_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
-  '{"blocks":{"accommodation_other":{"entries":[]}}}')$$, 'P0001', null, 'no answers about groups that weren''t asked');
-select throws_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
-  '{"blocks":{"accommodation_wellington":{"entries":[{"amount_cents":1,"purpose":"party"}]}}}')$$, 'P0001', null,
-  'Wellington accommodation has no lines');
-select throws_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
-  '{"blocks":{"accommodation_wellington":{"arrangement":"other"}}}')$$, '23514', null,
-  'an "other" arrangement needs a description');
-select throws_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
-  '{"blocks":{"travel":{"entries":[{"amount_cents":1,"purpose":"party","arrangement":"hotel"}]}}}')$$, 'P0001', null,
-  'a line''s arrangement is only for other accommodation');
-reset role;
+select throws_ok($$select pg_temp.answer('mp-a', '{"blocks":{"travel":{"entries":[{"amount_cents":1,"purpose":"other"}]}}}')$$,
+  '23514', null, 'an "other" entry needs a description');
+select throws_ok($$select pg_temp.answer('mp-a', '{"blocks":{"accommodation_other":{"entries":[]}}}')$$,
+  'P0001', null, 'no answers about groups that weren''t asked');
+select throws_ok($$select pg_temp.answer('mp-a',
+  '{"blocks":{"accommodation_wellington":{"entries":[{"amount_cents":1,"purpose":"party"}]}}}')$$,
+  'P0001', null, 'Wellington accommodation has no lines');
+select throws_ok($$select pg_temp.answer('mp-a', '{"blocks":{"accommodation_wellington":{"arrangement":"other"}}}')$$,
+  '23514', null, 'an "other" arrangement needs a description');
+select throws_ok($$select pg_temp.answer('mp-a',
+  '{"blocks":{"travel":{"entries":[{"amount_cents":1,"purpose":"party","arrangement":"hotel"}]}}}')$$,
+  'P0001', null, 'a line''s arrangement is only for other accommodation');
 
-select is((select count(*)::int from public.answer_drafts d
-            join public.invitations i on i.id = d.invitation_id
-            where i.round_id = 'd0000000-0000-0000-0000-000000000001'), 0, 'submitting clears the draft');
 select throws_ok($$update public.answers set note = 'changed'$$, '42501', null, 'answers are append-only (update)');
 select throws_ok($$delete from public.answer_entries$$, '42501', null, 'entries are append-only (delete)');
 
@@ -238,50 +178,45 @@ select is((select not_described_cents from public.answer_remainders
 select throws_ok($$select submitted_by from public.answers$$, '42501', null, 'the public can''t see who submitted');
 reset role;
 
--- A correction is a new version; the earlier one stays public.
-set local role authenticated;
-set local request.jwt.claims = '{"sub":"a0000000-0000-0000-0000-000000000002","role":"authenticated"}';
-select lives_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
+-- A correction is a new version; only the latest is public (ADR-005).
+select lives_ok($$select pg_temp.answer('mp-a',
   '{"blocks":{"travel":{"entries":[{"amount_cents":100000,"purpose":"select_committee"}]}}}')$$,
   'a correction is accepted');
 set local role anon;
-select is((select count(*)::int from public.answers where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
-          2, 'both versions are public');
+select is((select array_agg(version) from public.answers where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
+          array[2], 'only the latest version is public');
+select is((select count(*)::int from public.answer_entries e
+            join public.answers a on a.id = e.answer_id
+           where a.mp_id = 'b0000000-0000-0000-0000-00000000000a'), 1,
+          'and only its entries');
 select is((select not_described_cents from public.answer_remainders
             where mp_id = 'b0000000-0000-0000-0000-00000000000a' and comparison_group = 'travel'),
           0::bigint, 'the remainder follows the latest version');
+reset role;
+select is((select count(*)::int from public.answers where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
+          2, 'the earlier version is kept privately');
 
--- Withdrawal
-set local role authenticated;
-set local request.jwt.claims = '{"sub":"a0000000-0000-0000-0000-000000000003","role":"authenticated"}';
+-- Withdrawal by the site, with its reason category (ADR-010).
 select throws_ok($$select public.withdraw_answer(
-  (select max(id) from public.answers where mp_id = 'b0000000-0000-0000-0000-00000000000a'), 'x')$$,
-  '42501', null, 'an outsider can''t withdraw');
-set local request.jwt.claims = '{"sub":"a0000000-0000-0000-0000-000000000002","role":"authenticated"}';
+  (select max(id) from public.answers where mp_id = 'b0000000-0000-0000-0000-00000000000a'), 'site')$$,
+  'P0001', null, 'a site withdrawal needs its reason category');
 select lives_ok($$select public.withdraw_answer(
-  (select max(id) from public.answers where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
-  'Names a third party')$$, 'the office withdraws its answer');
+  (select max(id) from public.answers where mp_id = 'b0000000-0000-0000-0000-00000000000a'), 'site',
+  'Names a third party', 'third_party_privacy')$$, 'the site withdraws an answer');
 set local role anon;
 select is((select status from public.invitation_status where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
-          'withdrawn', 'a withdrawal shows as withdrawn');
+          'withdrawn_by_site', 'a site withdrawal shows as withdrawn by the site');
+select is((select withdrawn_note || ' / ' || site_reason from public.invitation_status
+            where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
+          'Names a third party / third_party_privacy', 'with its note and category');
+select is((select count(*)::int from public.answers where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
+          0, 'a withdrawn answer isn''t public');
 select is((select count(*)::int from public.answer_remainders where mp_id = 'b0000000-0000-0000-0000-00000000000a'),
           0, 'no remainder for a withdrawn answer');
-
--- Revoked staff lose access at once.
-set local role authenticated;
-set local request.jwt.claims = '{"sub":"a0000000-0000-0000-0000-000000000001","role":"authenticated"}';
-update public.office_members set revoked_at = now() where user_id = 'a0000000-0000-0000-0000-000000000002';
-set local request.jwt.claims = '{"sub":"a0000000-0000-0000-0000-000000000002","role":"authenticated"}';
-select throws_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000a'), '{}')$$,
-  '42501', null, 'removed staff can''t submit');
+reset role;
 
 -- B declines.
-set local request.jwt.claims = '{"sub":"a0000000-0000-0000-0000-000000000004","role":"authenticated"}';
-select lives_ok($$select public.decline_invitation(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000b'))$$, 'an MP declines');
-reset role;
+select lives_ok($$select pg_temp.answer('mp-b', '{}', 'declined')$$, 'an MP declines');
 
 -- ---------------------------------------------------------------------------
 -- After the deadline, and when the next round goes out
@@ -289,16 +224,12 @@ reset role;
 update public.disclosure_rounds set invited_at = now() - interval '30 days'
  where id = 'd0000000-0000-0000-0000-000000000001';
 
-set local role authenticated;
-set local request.jwt.claims = '{"sub":"a0000000-0000-0000-0000-000000000005","role":"authenticated"}';
-select lives_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000e'), '{}')$$,
-  'a late answer is still accepted');
+select lives_ok($$select pg_temp.answer('mp-e', '{}')$$, 'a late answer is still accepted');
 set local role anon;
 select is((select array_agg(status order by mp_id) from public.invitation_status
             where round_id = 'd0000000-0000-0000-0000-000000000001'),
-          array['withdrawn', 'declined', 'no_response', 'answered_late'],
-          'statuses: withdrawn, declined, no response after day 21, answered after the deadline');
+          array['withdrawn_by_site', 'declined', 'no_response', 'answered_late'],
+          'statuses: withdrawn by the site, declined, no response after day 21, answered after the deadline');
 reset role;
 
 select throws_ok($$select public.record_answer(
@@ -308,15 +239,8 @@ select throws_ok($$select public.record_answer(
 insert into public.disclosure_rounds (id, source, period_start, period_end, release_id, invited_at, question_set) values
   ('d0000000-0000-0000-0000-000000000002', 'parliament', '2027-04-01', '2027-06-30',
    'c0000000-0000-0000-0000-000000000002', now(), 1);
-set local role authenticated;
-set local request.jwt.claims = '{"sub":"a0000000-0000-0000-0000-000000000005","role":"authenticated"}';
-select throws_ok($$select public.submit_answer(
-  (select id from public.invitations where mp_id = 'b0000000-0000-0000-0000-00000000000e'
-     and round_id = 'd0000000-0000-0000-0000-000000000001'), '{}')$$,
+select throws_ok($$select pg_temp.answer('mp-e', '{}')$$,
   '42501', null, 'a quarter closes when the next one is sent');
-set local role anon;
-select is((select count(*)::int from public.invitation_for_token('tok-a')), 0, 'and its links stop working');
-reset role;
 
 -- v1: ministers aren't asked about their DIA figures, so there are no executive rounds (ADR-016).
 select throws_ok($$insert into public.disclosure_rounds (source, period_start, period_end, release_id)
